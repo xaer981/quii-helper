@@ -109,6 +109,20 @@ def test_terminal_shows_copyable_unicode_path(fetch, monkeypatch, capsys):
     assert f"File: {target.absolute().as_posix()}" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("name", ["CLOUD_AUTH_URL", "CLOUD_SERVICE_URL"])
+def test_invalid_cloud_url_fails_before_fetch_or_output(
+    name, fetch, monkeypatch, capsys
+):
+    monkeypatch.setenv(name, "http://synthetic-private-host")
+    monkeypatch.setenv("TLS_VERIFY", "false")
+    assert cli.main(["bootstrap"]) == 1
+    captured = capsys.readouterr()
+    assert name in captured.err and "HTTPS" in captured.err
+    assert "synthetic-private-" not in captured.out + captured.err
+    fetch.assert_not_called()
+    assert not Path("data").exists()
+
+
 @pytest.mark.parametrize("name", CLOUD_ENV)
 def test_missing_cloud_setting_fails_before_fetch_or_output(
     name, fetch, monkeypatch, capsys

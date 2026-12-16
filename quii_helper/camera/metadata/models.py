@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from quii_helper.device.security.auth import device_supports_sha256_password
 
@@ -32,7 +32,7 @@ class CameraDeviceInfo:
     from_share: bool | None
     share_mode: str
     password_expired: bool | None
-    transparent_basedata: str
+    transparent_basedata: str = field(repr=False)
     name: str = ""
     memo_name: str = ""
 

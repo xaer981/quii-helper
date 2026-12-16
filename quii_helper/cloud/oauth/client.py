@@ -1,14 +1,15 @@
 import json
-import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, cast
 
+from quii_helper.cloud.http.transport import build_cloud_opener
 from quii_helper.cloud.http.xml import userauth_password
 from quii_helper.cloud.oauth.models import CloudOAuthToken
 from quii_helper.config import AutonomousConfig
 from quii_helper.support.errors import QuiiConnectionError
+from quii_helper.support.http import require_cloud_https
 
 OAUTH_TOKEN_PATH = "/qvoauthv2/token"
 
@@ -48,6 +49,7 @@ def request_oauth_token(
     query parameters here is intentional and avoids changing server behavior.
     """
 
+    require_cloud_https(base_url)
     query = urllib.parse.urlencode(build_oauth_token_query(config))
     url = f"{base_url.rstrip('/')}{OAUTH_TOKEN_PATH}?{query}"
     request = urllib.request.Request(
@@ -58,16 +60,9 @@ def request_oauth_token(
             "User-Agent": "okhttp/3.12.13",
         },
     )
-    context = (
-        ssl.create_default_context()
-        if verify_tls
-        else ssl._create_unverified_context()
-    )
-
+    opener = build_cloud_opener(verify_tls=verify_tls)
     try:
-        with urllib.request.urlopen(
-            request, timeout=timeout, context=context
-        ) as response:
+        with opener.open(request, timeout=timeout) as response:
             response_bytes = cast(bytes, response.read())
     except urllib.error.URLError as exc:
         raise QuiiConnectionError(

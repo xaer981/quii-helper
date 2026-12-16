@@ -1,13 +1,13 @@
 """Explicit local device control commands, separate from read-only probes."""
 
 import http.client
-import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Literal
 
 from quii_helper.device.cgi.client import DEFAULT_CGI_USERNAME
 from quii_helper.device.http.transport import request_cgi
+from quii_helper.device.http.xml import parse_response_xml
 from quii_helper.device.security.auth import encode_device_password
 from quii_helper.support.error_codes import describe_error_code
 from quii_helper.support.errors import ConfigurationError, QuiiConnectionError
@@ -128,19 +128,7 @@ def request_open_door(
             debug=debug,
             allow_redirects=False,
         )
-        root = ET.fromstring(response["raw"])
-        errors = root.findall("./body/error")
-        if (
-            root.tag != "envelope"
-            or len(root.findall("./body")) != 1
-            or len(errors) != 1
-            or len(errors[0]) != 0
-        ):
-            raise ValueError("expected one envelope/body/error element")
-        error_text = (errors[0].text or "").strip()
-        if re.fullmatch(r"[+-]?[0-9]+", error_text) is None:
-            raise ValueError("expected an integer error code")
-        error = int(error_text)
+        _, error = parse_response_xml(COMMAND_OPEN_DOOR, response["raw"])
     except (
         OSError,
         http.client.HTTPException,

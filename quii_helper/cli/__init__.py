@@ -23,6 +23,7 @@ from quii_helper.cli.archive_download import (
     download_archive,
 )
 from quii_helper.cli.configuration import (
+    _apply_saved_credentials,
     _load_cli_config,
     _PreflightError,
     _setting_problem,
@@ -33,6 +34,7 @@ from quii_helper.config.settings_loader import SettingsLoader as SettingsLoader
 from quii_helper.config.validation import (
     REQUIRED_CAMERA_APP_FIELDS,
     is_missing_config_value,
+    validate_camera_app_config,
 )
 from quii_helper.protocols.tcp.live.session import (
     LanTcpConnectError,
@@ -71,9 +73,7 @@ def _load_lan_config(credentials: Path | None) -> AutonomousConfig:
             raise _PreflightError(
                 "Cannot open saved JSON. Check the file and permissions for --credentials."
             ) from None
-        config = replace(
-            config, stream_key=saved.stream_key, auth_code=saved.auth_code
-        )
+        config = _apply_saved_credentials(config, saved, use_stream_key=True)
     for name, value in (
         ("STREAM_KEY", config.stream_key),
         ("AUTH_CODE", config.auth_code),
@@ -113,6 +113,12 @@ def _load_cloud_config() -> AutonomousConfig:
                     scope="cloud",
                 )
             )
+    try:
+        validate_camera_app_config(config)
+    except ConfigurationError as exc:
+        raise _PreflightError(
+            _setting_problem(loader, exc, scope="cloud")
+        ) from None
     return replace(config, connection_mode="cloud")
 
 

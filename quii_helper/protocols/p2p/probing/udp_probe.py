@@ -69,7 +69,17 @@ def run_udp_probe(
                 data, _addr = sock.recvfrom(4096)
             except TimeoutError:
                 continue
-            parsed = parse_p2p_test_response(data)
+            try:
+                parsed = parse_p2p_test_response(data)
+            except ValueError:
+                continue
+            if (
+                parsed.session_flag
+                and parsed.session_flag != target_session_flag
+            ):
+                continue
+            if not parsed.address or not parsed.port:
+                continue
             logger.debug(
                 "[UDPProbe] response kind={} from={}:{} result={} "
                 "status={} test_id={}",

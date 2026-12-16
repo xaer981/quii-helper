@@ -8,8 +8,13 @@ from unittest.mock import Mock
 
 import pytest
 
+from quii_helper import AutonomousConfig
 from quii_helper.cloud.http import transport
-from quii_helper.support.errors import QuiiConnectionError
+from quii_helper.cloud.iot.client import request_iot_command_support
+from quii_helper.cloud.oauth.client import request_oauth_token
+from quii_helper.cloud.services import discovery
+from quii_helper.cloud.shadow.client import request_device_shadow_info
+from quii_helper.support.errors import ConfigurationError, QuiiConnectionError
 
 XML = (
     b"<envelope><header><result>0</result>"
@@ -51,6 +56,102 @@ def opener(monkeypatch: pytest.MonkeyPatch) -> Mock:
         transport, "build_cloud_opener", Mock(return_value=mocked)
     )
     return mocked
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://auth.example",
+        "file:///private",
+        "https://",
+        "https://user:private-marker@auth.example",
+        "https://auth.example:99999",
+        "https://auth.example?token=private-marker",
+        "https://auth.example/#fragment",
+        "https://host\n.example",
+        "https://[",
+    ],
+)
+def test_userauth_rejects_invalid_endpoints_before_open(opener, url):
+    with pytest.raises(ConfigurationError, match="HTTPS") as caught:
+        transport.request_userauth(
+            b"<request/>", auth_url=url, verify_tls=False
+        )
+    assert "private-marker" not in str(caught.value)
+    opener.open.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "target", ["http://cloud.example", "https://other.example"]
+)
+def test_opener_never_redirects_credentials(target):
+    opener = transport.build_cloud_opener()
+    (handler,) = [
+        h
+        for h in opener.handlers
+        if isinstance(h, urllib.request.HTTPRedirectHandler)
+    ]
+    req = urllib.request.Request(
+        "https://cloud.example", headers={"token": "test"}
+    )
+    assert (
+        handler.redirect_request(req, None, 302, "redirect", {}, target)
+        is None
+    )
+
+
+def test_http_discovery_rejected_before_loading_certificates(monkeypatch):
+    context = Mock(side_effect=AssertionError("created TLS context"))
+    monkeypatch.setattr(discovery.ssl, "create_default_context", context)
+    config = AutonomousConfig(service_url="http://discovery.example")
+    with pytest.raises(ConfigurationError, match="CLOUD_SERVICE_URL"):
+        discovery.query_service_addresses(config)
+    context.assert_not_called()
+
+
+def test_discovery_uses_client_context_with_redirect_protection(monkeypatch):
+    context = Mock()
+    monkeypatch.setattr(
+        discovery.ssl, "create_default_context", Mock(return_value=context)
+    )
+    opener = Mock()
+    opener.open.return_value = _Response(XML, {})
+    factory = Mock(return_value=opener)
+    monkeypatch.setattr(discovery, "build_cloud_opener", factory)
+    config = AutonomousConfig(
+        service_url="https://discovery.example", oem="OEM", client_id="id"
+    )
+    assert discovery.query_service_addresses(config).result == 0
+    context.load_cert_chain.assert_called_once()
+    factory.assert_called_once_with(context=context)
+    assert opener.open.call_args.args[0].full_url.startswith(
+        "https://discovery.example/"
+    )
+
+
+def test_openapi_clients_reject_insecure_discovered_services(monkeypatch):
+    def offline(*args, **kwargs):
+        pytest.fail("attempted network access")
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", offline)
+    url = "http://example.invalid"
+    with pytest.raises(ConfigurationError, match="HTTPS"):
+        request_oauth_token(
+            url, AutonomousConfig(), timeout=1, verify_tls=False
+        )
+    with pytest.raises(ConfigurationError, match="HTTPS"):
+        request_iot_command_support(
+            url,
+            token="test",
+            device_id="id",
+            password="test",
+            timeout=1,
+            verify_tls=False,
+        )
+    with pytest.raises(ConfigurationError, match="HTTPS"):
+        request_device_shadow_info(
+            url, token="test", thing_id="id", timeout=1, verify_tls=False
+        )
 
 
 @pytest.mark.parametrize("encoding", [None, "identity", "gzip", "GZip"])

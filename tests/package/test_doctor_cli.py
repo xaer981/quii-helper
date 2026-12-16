@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -172,6 +173,36 @@ def test_saved_credentials_are_only_read_when_requested(capsys):
     for value in (KEY, AUTH, str(path), "synthetic-device"):
         assert value not in captured.out + captured.err
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("command", ["doctor", "rtsp"])
+def test_saved_device_mismatch_stops_before_preview(
+    command, monkeypatch, capsys
+):
+    Path(".env").write_text(LAN_ENV + "DEVICE_ID=private-A\n", "utf-8")
+    path = cli.CameraStreamCredentials("private-B", KEY, AUTH).save(
+        "pair.json"
+    )
+    monkeypatch.setattr(cli, "_serve_lan_rtsp", unexpected_io)
+    assert cli.main([command, "--credentials", str(path)]) == 1
+    captured = capsys.readouterr()
+    message = captured.out + captured.err
+    assert "DEVICE_ID" in message and "different devices" in message
+    for private in (KEY, AUTH, "private-A", "private-B", str(path)):
+        assert private not in message
+
+
+@pytest.mark.parametrize("configured", ["", "private-A"])
+def test_saved_device_identity_reaches_rtsp(configured, monkeypatch):
+    monkeypatch.setenv("CAMERA_DEVICE_HOST", HOST)
+    monkeypatch.setenv("DEVICE_ID", configured)
+    path = cli.CameraStreamCredentials("private-A", KEY, AUTH).save(
+        "pair.json"
+    )
+    serve = Mock(return_value=0)
+    monkeypatch.setattr(cli, "_serve_lan_rtsp", serve)
+    assert cli.main(["rtsp", "--credentials", str(path)]) == 0
+    assert serve.call_args.args[0].device_id == "private-A"
 
 
 @pytest.mark.parametrize("exists", [False, True])

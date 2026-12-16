@@ -202,6 +202,7 @@ def test_existing_xml_content_child_shape_is_preserved() -> None:
         b"<envelope><body><error>0</error><error>-3</error></body></envelope>",
         b"<envelope><body><error>0</error></body><body /></envelope>",
         b"<other><body><error>0</error></body></other>",
+        b"<envelop><body><error>0</error></body></envelop>",
     ],
 )
 def test_malformed_response_is_unknown_and_never_retried(

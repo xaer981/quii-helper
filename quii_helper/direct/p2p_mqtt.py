@@ -76,7 +76,6 @@ def wait_for_device_online(
                 "device_ids": state.device_ids,
                 "online": state.online,
                 "offline": state.offline,
-                "usrkey": state.usrkey,
             },
         )
     except TimeoutError as exc:

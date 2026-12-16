@@ -3,7 +3,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from quii_helper.io.paths import DATA_DIR, resolve_data_dir
+from quii_helper.io.paths import (
+    DATA_DIR,
+    release_output_reservation,
+    resolve_data_dir,
+)
 from quii_helper.media.h264.io.writer import write_h264_stream
 from quii_helper.models.capture import MediaArtifactSummary
 from quii_helper.preview.fragments.collectors import FragmentPartialCollector
@@ -81,12 +85,7 @@ class PreviewOutputWriter:
             )
         finally:
             if self.output_base is None:
-                reservation = Path(output_base + ".h264")
-                try:
-                    if reservation.stat().st_size == 0:
-                        reservation.unlink()
-                except OSError:
-                    pass
+                release_output_reservation(Path(output_base))
 
     def _resolve_output_base(self) -> Path:
         return resolve_preview_output_base(self.output_base, self.data_dir)

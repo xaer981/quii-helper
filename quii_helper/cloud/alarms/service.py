@@ -1,7 +1,6 @@
 import urllib.error
 import xml.etree.ElementTree as ET
 from http.cookiejar import CookieJar
-from urllib.parse import urlsplit
 
 from quii_helper.cloud.alarms.client import (
     build_alarm_login_query,
@@ -17,7 +16,8 @@ from quii_helper.cloud.http.transport import request_userauth
 from quii_helper.cloud.services.discovery import query_service_addresses
 from quii_helper.cloud.services.discovery_state import cloud_login_kwargs
 from quii_helper.config import AutonomousConfig, validate_camera_app_config
-from quii_helper.support.errors import QuiiConnectionError
+from quii_helper.support.errors import ConfigurationError, QuiiConnectionError
+from quii_helper.support.http import require_cloud_https
 
 
 def fetch_call_events(
@@ -117,17 +117,7 @@ def _resolve_alarm_url(config: AutonomousConfig) -> str:
     base = entry.url.rstrip("/")
     # QvP2PClientV2 supplies address + "/" to Retrofit; uri is not an alarm path.
     try:
-        parts = urlsplit(base)
-        _ = parts.port
-    except ValueError:
+        require_cloud_https(base)
+    except ConfigurationError:
         raise QuiiConnectionError("invalid alarmapp service URL") from None
-    if (
-        parts.scheme not in ("http", "https")
-        or not parts.hostname
-        or parts.username is not None
-        or parts.password is not None
-        or parts.query
-        or parts.fragment
-    ):
-        raise QuiiConnectionError("invalid alarmapp service URL")
     return f"{base}/UserAlarm"

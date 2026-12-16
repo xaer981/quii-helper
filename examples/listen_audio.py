@@ -15,13 +15,7 @@ def main() -> None:
     """Read ten encoded frames; timeout/errors propagate and close the socket."""
     configure_logging(replace_existing=True)
     saved = CameraStreamCredentials.load("data/stream_credentials.json")
-    camera = Camera(
-        config=load_config(),
-        connection_mode="lan",
-        device_id=saved.device_id,
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
-    )
+    camera = Camera(config=saved.lan_config(load_config()))
     try:
         with camera.listen_audio() as audio:
             for index in range(1, 11):

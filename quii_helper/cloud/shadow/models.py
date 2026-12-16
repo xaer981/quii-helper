@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -18,7 +18,7 @@ class CameraDeviceShadowSwitchState:
     index: int | None
     state: int | None
     type: int | None
-    raw: dict[str, Any]
+    raw: dict[str, Any] = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ class CameraDeviceShadowState:
     f1_state: int | None
     switch_state: CameraDeviceShadowSwitchState | None
     private_mode_state: int | None
-    raw: dict[str, Any]
+    raw: dict[str, Any] = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -57,9 +57,9 @@ class CameraDeviceShadowInfo:
     code: int
     thing_id: str
     device_state: CameraDeviceShadowState | None
-    fields: dict[str, Any]
+    fields: dict[str, Any] = field(repr=False)
     message: str
     error_tip: str
     path: str
     timestamp: int | None
-    raw: dict[str, Any]
+    raw: dict[str, Any] = field(repr=False)

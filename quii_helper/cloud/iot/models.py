@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -30,4 +30,4 @@ class CameraIotCommandSupportInfo:
     supports_floodlight_write: bool
     supports_alarm_config_read: bool
     supports_alarm_config_write: bool
-    raw: dict[str, Any]
+    raw: dict[str, Any] = field(repr=False)

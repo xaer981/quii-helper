@@ -268,7 +268,7 @@ class CameraDeviceStreamProfile:
     quality: int | None = None
     audio_enabled: bool | None = None
     h264plus_enabled: bool | None = None
-    raw: dict[str, object] = field(default_factory=dict)
+    raw: dict[str, object] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)

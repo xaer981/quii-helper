@@ -1,5 +1,31 @@
+import re
 import xml.etree.ElementTree as ET
 from typing import cast
+
+from quii_helper.support.errors import QuiiConnectionError
+
+
+def parse_response_xml(
+    command: str, data: str | bytes
+) -> tuple[ET.Element, int]:
+    """Require one unambiguous device status, never infer success."""
+    try:
+        root = ET.fromstring(data)
+        # Some read-only replies (e.g. get.shape.mirror) use "envelop".
+        if root.tag != "envelope" and not (
+            root.tag == "envelop" and command.startswith("get.")
+        ):
+            raise ValueError
+        (body,) = root.findall("body")
+        (error,) = body.findall("error")
+        text = (error.text or "").strip()
+        if len(error) or not re.fullmatch(r"[+-]?[0-9]+", text):
+            raise ValueError
+        return body, int(text)
+    except (ET.ParseError, LookupError, ValueError):
+        raise QuiiConnectionError(
+            "Invalid CGI response: expected one body and one integer error code"
+        ) from None
 
 
 def build_request_xml(

@@ -6,10 +6,7 @@ def main() -> None:
     """Serve the camera preview over RTSP until interrupted."""
 
     configure_logging(replace_existing=True)
-    camera = Camera(
-        config=load_config(),
-        tls_verify=False,
-    )
+    camera = Camera(config=load_config())
     with camera.serve_rtsp(port=8554, audio=True) as stream:
         stream.wait()
 

@@ -57,15 +57,26 @@ def data_path(*parts: str | Path) -> Path:
     return resolve_data_path(Path(*parts))
 
 
+def _reservation_path(base: Path) -> Path:
+    return base.with_name(f".{base.name}.quii-reserved")
+
+
+def release_output_reservation(base: Path) -> None:
+    """Release an automatic name without ever touching a media file."""
+    reservation = _reservation_path(base)
+    try:
+        if reservation.stat().st_size == 0:
+            reservation.unlink()
+    except OSError:
+        pass
+
+
 def timestamped_output_base(
     directory: Path | None = None,
     *,
     timestamp_format: str = OUTPUT_TIMESTAMP_FORMAT,
 ) -> Path:
-    """Reserve a timestamped name with an exclusive, empty H.264 placeholder.
-
-    The output writer removes an unused placeholder when it finishes.
-    """
+    """Reserve an automatic output base until release_output_reservation()."""
     output_dir = resolve_data_dir(directory)
     stem = datetime.now().strftime(timestamp_format)
     suffixes = (".mp4", ".jpg", ".h264")
@@ -76,7 +87,7 @@ def timestamped_output_base(
             for suffix in suffixes
         ):
             continue
-        reservation = candidate.with_name(candidate.name + ".h264")
+        reservation = _reservation_path(candidate)
         try:
             with reservation.open("xb"):
                 pass
@@ -85,7 +96,7 @@ def timestamped_output_base(
         # A previous writer may have published its outputs after our first check.
         if any(
             candidate.with_name(candidate.name + suffix).exists()
-            for suffix in suffixes[:2]
+            for suffix in suffixes
         ):
             reservation.unlink()
             continue

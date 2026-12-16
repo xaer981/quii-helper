@@ -62,7 +62,7 @@ def add_archive_download_parser(
         epilog=(
             "Examples:\n"
             "  quii-helper archive download --date 2026-11-27 --type video\n"
-            "  quii-helper archive download --from-list records.json --index 2 --output clip.mp4"
+            "  quii-helper archive download --from-list data/records.json --index 2 --output data/clip.mp4"
         ),
     )
     saved = parser.add_argument_group("Saved list (no prompts or CGI search)")

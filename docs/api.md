@@ -4,6 +4,13 @@
 
 `Camera` is the public entry point. The API is synchronous; importing the
 package or constructing a camera does not connect to a device.
+See [API stability](stability.md) for the public import surface, experimental
+features and compatibility policy.
+
+**Jump to:** [Configure a camera](#library-configuration) |
+[Load a saved key](#stream-key-bootstrap-and-persistence) |
+[RTSP](#rtsp-streaming) | [Audio and talk](audio.md) |
+[Archive](archive-api.md) | [All topics](#contents)
 
 ## Connection Modes
 
@@ -43,12 +50,12 @@ file, changes `.env`, or renews expired credentials.
 - [Connection modes](#connection-modes), including direct LAN playback.
 - [Stream-key bootstrap and persistence](#stream-key-bootstrap-and-persistence).
 - [Capture](#capture-methods), [RTSP](#rtsp-streaming), and [logging](#logging).
-- [Receive-only audio](#receive-only-audio-experimental); no talkback or playback.
-- [LAN talk](#lan-talk-experimental); explicit active operation, not RTSP backchannel.
-- [Computer conversation](#computer-conversation-experimental); microphone and headphones.
+- [Receive-only audio](audio.md#receive-only-audio-experimental); no talkback or playback.
+- [LAN talk](audio.md#lan-talk-experimental); explicit active operation, not RTSP backchannel.
+- [Computer conversation](audio.md#computer-conversation-experimental); microphone and headphones.
 - [Cloud queries](#cloud-read-only-methods) and [call history](#incoming-call-history-experimental).
 - [LAN discovery](#lan-discovery) and [local inspection](#local-device-read-only-methods).
-- [Archive queries](#archive-queries), [local archive observations](#local-archive-observations), [door control](#door-control), and [errors](#error-codes).
+- [Archive queries](archive-api.md#archive-queries), [local archive observations](archive-api.md#local-archive-observations), [door control](#door-control), and [errors](#error-codes).
 - [Bundled examples](#application-entry-point).
 
 ## Result Models
@@ -123,7 +130,7 @@ overrides the loaded value; `channel` independently selects the panel.
 | `auth_version` | Cloud XML auth version from the app build; base default empty. |
 | `assets_dir` | Asset directory; base default `./assets`. Sets default TLS file paths. |
 | `ca_path`, `cert_path`, `key_path` | Individual TLS file overrides, taking precedence over asset-directory defaults. |
-| `tls_verify` | HTTPS certificate verification; base default `True`. |
+| `tls_verify` | HTTPS certificate and cloud/P2P MQTT hostname verification; default `True`. MQTT still checks the CA chain when `False`. |
 
 ### Capture And Advanced Options
 
@@ -160,7 +167,8 @@ Choose one configuration source:
 
 | Construction | What it reads |
 | --- | --- |
-| `Camera(config=load_config())` | `.env` in the working directory, with process environment values taking precedence. |
+| `Camera(config=load_config())` | Working-directory `.env` plus process values, which win for the same name. |
+| `Camera(config=saved.lan_config(load_config()))` | Explicitly loaded credentials plus local settings. Selects LAN and checks the configured device ID. |
 | `Camera(config=load_config(project_root=...))` | That directory's `.env`; relative `assets_dir` is resolved against it. |
 | `Camera()` | Process environment values only. |
 | `Camera(config=AutonomousConfig(...))` | Explicit fields; neither `.env` nor process environment values. |
@@ -169,6 +177,8 @@ Choose one configuration source:
 
 `load_config()` uses python-dotenv's non-mutating `dotenv_values()` reader.
 It does not populate `os.environ` or share another application's loaded file.
+Primary names are tried before aliases, even across sources. See the
+[precedence example](setup.md#environment-settings).
 `**overrides` use `AutonomousConfig` field names, for example `tls_verify=False`.
 
 For application-owned local settings, no cloud credentials are needed:
@@ -200,8 +210,11 @@ destinations are honored, including paths outside `data_dir`; relative output
 paths are relative to the working directory. Validate paths from untrusted users.
 
 Automatic filenames use `DD-MM-YYYY_HH-MM-SS` and reserve a unique output base.
-Dotted names such as `clip.1.mp4` retain their full stem. JPEG/MP4 normally
-does not retain diagnostic JSONL files; failed rendering can retain raw H.264.
+Dotted names such as `clip.1.mp4` retain their full stem. Use a fresh name
+for JPEG/MP4 destinations: an explicit target can be overwritten. An existing
+raw `.h264` sibling is never reused as scratch space. On render failure, use
+the reported raw path rather than guessing it from the requested name.
+Normal JPEG and MP4 captures do not retain diagnostic JSONL files.
 
 ## Capture Methods
 
@@ -271,7 +284,7 @@ do not retain an audio recording. Live cloud/Vimar MP4 audio remains unverified.
 | `capture()` argument | Default and purpose |
 | --- | --- |
 | `duration_seconds=None` | Use `preview_settings.capture_seconds` (`35.0` by default). |
-| `output_path=None` | Allocate a timestamped output base in `data_dir`; a requested final extension is removed to derive companion artifact names. |
+| `output_path=None` | Allocate a timestamped base in `data_dir`. Otherwise pass a suffixless base or a requested extension: `.jpg` for snapshots, `.mp4` for video, either for both, `.h264` for raw only. Other suffixes raise `ValueError` before connecting. |
 | `stop_when_decodable=None` | Inherit the preview setting, which defaults to **`True`**. |
 | `render_snapshot=True` | Request JPEG rendering. |
 | `render_video=True` | Request MP4 rendering. |
@@ -294,250 +307,18 @@ in its result; it can still raise configuration, connection, or decoder errors.
 
 ## Receive-Only Audio (Experimental)
 
-Tantos G.711 A-law reception
-was tested on a physical Pi; Vimar audio remains unverified. It reads E3 frames from a LAN preview
-using the same saved key/auth pair as video. It never fetches or renews keys,
-contacts cloud, opens a talk connection or activates a microphone/speaker.
-Cloud mode is rejected before connecting. Each call opens a separate preview
-session and discards its video; avoid unnecessary simultaneous sessions on a
-resource-constrained intercom.
-
-| Method | Returns | Purpose |
-| --- | --- | --- |
-| `listen_audio()` | `CameraAudioStream` | Open receive-only encoded audio over a separate LAN preview session. |
-
-```python
-from quii_helper import Camera, CameraStreamCredentials, load_config
-
-saved = CameraStreamCredentials.load("data/stream_credentials.json")
-camera = Camera(
-    config=load_config(),
-    connection_mode="lan",
-    stream_key=saved.stream_key,
-    auth_code=saved.auth_code,
-)
-with camera.listen_audio() as audio:
-    frame = audio.recv_frame(timeout=5.0)
-    print(frame.codec_name, frame.sample_rate, frame.channels, len(frame.data))
-```
-
-| Handle / field | Meaning |
-| --- | --- |
-| `audio.recv_frame(timeout=5.0)` | Wait at most this many seconds for one complete `CameraAudioFrame`, including time spent receiving video/control messages. |
-| `audio.close()` | Close the owned socket and discard queued/partial frames; repeat calls are safe. A closed handle cannot reopen. |
-| `frame.data` | Encoded audio bytes without the CPacket header, **not necessarily PCM or a WAV file**. Hidden from the frame's representation. |
-| `frame.codec`, `frame.codec_name` | Original codec id; verified names are `4=g711_alaw`, `5=g711_mulaw`, `9=pcm`. Other ids remain `codec_N`; no decoding is attempted. |
-| `frame.sample_rate`, `frame.channels` | Values reported by each frame; a stream may change format. |
-| `frame.frame_stamp`, `frame.milliseconds` | Raw packed device-local calendar and its millisecond component, **not a Unix timestamp**. No timezone conversion is guessed. |
-
-`TimeoutError` means no complete audio arrived within the deadline. The
-connection and partial frame remain available for another read. Successful
-video does not guarantee audio; a silent/unsupported device may time out.
-Invalid audio metadata, EOF and connection errors raise `QuiiConnectionError`
-and close the stream. Invalid timeouts raise `ValueError` before reading.
-Use one reader per handle; another thread may call `close()` to cancel I/O.
-The stream has no background reader or retained history: drain it promptly.
-It is not a lossless recording API or a local playback/PCM decoder.
-
-Run `python -m examples.listen_audio` to print metadata for ten frames with
-saved credentials. It writes no files and sends no audio or door commands.
-For combined A/V, use `serve_rtsp(audio=True)` instead of opening a separate
-`listen_audio()` connection. JPEG has no audio; MP4 recording automatically
-includes supported audio as described in [MP4 Audio](#mp4-audio).
+[Read encoded audio frames](audio.md#receive-only-audio-experimental)
+without starting the microphone or sending audio.
 
 ## LAN Talk (Experimental)
 
-The selected-panel preview / generic talk `65535` profile has
-native/offline coverage. On 2026-10-29 the owner confirmed intelligible speech
-and a recorded reply on Tantos panel 2 through the shared-preview
-`session.start_talk()` API, using a file-backed audio adapter on a Pi. This
-does not constitute a physical PC microphone test or a new hardware run of
-standalone `Camera.talk()`. See [hardware coverage](../COMPATIBILITY.md#tantos-lan-talk-speech-and-reply).
-Vimar talk remains unverified; acoustic echo cancellation is not implemented.
-`talk()` is **not read-only**: opening the
-session reserves audio resources and may interrupt an intercom call even
-before samples are sent. It never opens the door or starts a local microphone
-or speaker. Receive-only users should keep using `listen_audio()` or RTSP.
-
-| Method | Returns | Purpose |
-| --- | --- | --- |
-| `talk(channel=None, full_duplex=False)` | `CameraTalkSession` | Own two LAN connections: selected-panel preview for receiving audio, generic talk for sending. Saved credentials only; no cloud fallback. |
-
-| Parameter / field | Meaning |
-| --- | --- |
-| `channel` | Preview panel, `1-65535`, defaulting to the Camera's channel. The Camera configuration is not mutated. Talk always uses `65535`; `channel=0` is no longer a generic-talk override. `stream`/quality affects preview only, not the outgoing codec. |
-| `full_duplex=False` | SDK-style talk-side receive disable/restore requests around each `send_pcm()` batch, with ACK checks. Preview audio continues to be drained and remains available to the caller. |
-| `full_duplex=True` | Skip talk-side receive toggles. Incoming audio still comes from preview, not talk; this does not guarantee hardware duplex or echo cancellation. |
-| `talk.send_pcm(pcm)` | Block while sending **640-16000 bytes**, a multiple of **640**, signed PCM16 little-endian, **8000 Hz mono**. The library encodes G.711 and paces 320-sample frames at 40 ms, without catch-up bursts. |
-| `talk.recv_frame(timeout=5.0)` | Return encoded G.711 from the selected panel's preview, never mixed with talk-socket media. A finite positive read timeout preserves both connections. May run alongside the single sender. |
-| `talk.codec` | Negotiated outgoing codec: `4` (A-law) or `5` (mu-law). Unsupported codec masks fail before audio transmission. |
-| `talk.frames_sent`, `talk.dropped_frames` | Outgoing frame count and incoming queue losses. At most 64 received frames are retained; a slow reader loses the oldest. |
-| `talk.close()` | Interrupt both sockets, wake waiting callers, discard buffers and join both workers. Idempotent; a closed session cannot reopen. |
-
-Startup opens preview first and waits at most `connect_timeout` for its first
-supported audio frame after preview transport startup. That frame is queued,
-not consumed solely as a readiness signal; the normal 64-frame drop policy
-still applies during talk startup. Only then does generic talk connect and negotiate. Video and
-control traffic cannot extend the audio-readiness deadline. Missing audio,
-invalid data or failure of either connection closes **both**; there is no
-fallback to talk-side reception. Each handle owns its own preview; do not
-open `listen_audio()` as well for the same conversation.
-
-Use the Camera configured with the saved key/auth pair from the LAN example
-above. Supply your own already converted PCM; the core API does not decode
-WAV/MP3, resample, pad incomplete blocks or capture a microphone:
-
-```python
-# Active operation: this sound will be sent to the intercom speaker.
-pcm = bytes(640)  # 40 ms of silence; replace with your converted PCM source.
-with camera.talk(channel=2) as talk:
-    talk.send_pcm(pcm)
-    incoming = talk.recv_frame(timeout=5.0)
-    print(incoming.codec_name, len(incoming.data))
-```
-
-Only one sending caller is allowed. One bounded batch is retained; callers
-must buffer/chunk their source and avoid unbounded producer queues. A return
-from `send_pcm()` confirms transport completion and the receive-restoration
-ACK, **not audible playback**. In full-duplex mode there is no restoration
-request. Connection/protocol errors raise `QuiiConnectionError`, close the
-pair and wake both directions; no automatic reconnect or retransmission
-occurs. `connect_timeout` bounds each transport startup, the initial preview
-audio wait, and each talk control/send operation; it is not one aggregate
-deadline for the entire two-connection startup.
-
-The supported wire profile is AES-256/SHA256, G.711 A-law/mu-law at 8000 Hz
-mono, CPacket incoming audio, and either compact or full CPacket outgoing
-audio as negotiated by Open. Other codecs/profiles fail explicitly. The
-native client's optional vEye Pro `client_id`/`uhid` metadata and legacy
-HS/GLNK fallback are not implemented. See [native parity notes](protocol-notes.md#lan-talk).
-
-`python -m examples.talk` sends **`data/talk.wav`** using saved credentials.
-It validates an uncompressed PCM16 LE, 8000 Hz mono WAV before connecting,
-reads at most one second per batch and explicitly pads the last block with
-less than 40 ms of silence. `CAMERA_CHANNEL` selects its preview panel;
-generic talk is selected automatically. It does not run from the default main. Test on
-your own hardware only when talk activation is safe; do not assume a working
-video or receive-only audio stream proves outgoing talk support.
+[Send PCM or a WAV file](audio.md#lan-talk-experimental) using a LAN talk
+session. This activates the intercom speaker.
 
 ## Computer Conversation (Experimental)
 
-Start preview normally with `serve_rtsp()`,
-then explicitly enable conversation through its returned session. Video and
-incoming sound share **one preview, one reader and one CFrame packer**; only
-generic talk `65535` is added for sending microphone audio. No WAV, FFmpeg,
-cloud request or door command is needed. Starting preview alone neither
-accesses audio devices nor reserves talk. The shared-preview speech/reply and
-stop lifecycle were checked on Tantos/Pi with a file-backed audio adapter;
-the owner confirmed intelligibility in both directions. Physical PC audio
-devices, overlapping speech and Vimar talk remain unverified. See
-[hardware coverage](../COMPATIBILITY.md#tantos-lan-talk-speech-and-reply).
-
-For your own application, install the optional dependency with
-`python -m pip install "quii-helper[audio]"`. To run the bundled interactive
-example, use a [checkout](setup.md#using-a-checkout) and install the extra there:
-
-```shell
-python -m pip install -e ".[audio]"
-python -m examples.converse --list-devices
-python -m examples.converse --channel 2
-```
-
-The example uses `data/stream_credentials.json` and the same LAN `.env`
-settings as `examples.lan_rtsp`. It serves video-only RTSP first. Open that URL
-in VLC after media is ready, then press Enter to enable the microphone and
-local incoming-audio playback. Press Enter again to stop conversation; video
-continues until Ctrl+C. `--seconds N` limits conversation instead of the second
-Enter; it still requires the first confirmation. `--port` defaults to 8554.
-Default devices come from the OS. To choose a headset explicitly, copy exact
-names from `--list-devices`:
-
-```shell
-python -m examples.converse --channel 2 --input-device "Headset microphone" --output-device "Headphones"
-```
-
-For library use, configure `camera` with a local IP and saved key/auth pair as
-in [LAN setup](#connection-modes). The preview's panel/stream are used for
-conversation too; configure `Camera(channel=2, ...)` to select panel 2, not
-`start_talk(channel=2)`. Your application decides when to activate talk:
-
-```python
-with camera.serve_rtsp(port=8554) as session:
-    # The application can call start_talk() from its Talk button.
-    conversation = session.start_talk()
-    try:
-        conversation.wait(timeout=10)
-    finally:
-        session.stop_talk()  # Microphone off; video is still running.
-    session.wait()
-```
-
-| Preview session | Meaning |
-| --- | --- |
-| `session.start_talk(input_device=None, output_device=None)` | Wait for audio/talk readiness, then return a nonblocking `CameraConversationSession`. Explicitly activates the PC microphone/playback; adds only generic talk, no second preview. LAN only. |
-| `session.stop_talk()` | Stop/cancel microphone, local playback and talk, leaving preview/RTSP alive. Idempotent. A later start creates a fresh talk session. |
-| `session.talk_active` | Whether local audio is active; False during startup/after stop. |
-| `session.talk_error` | Last isolated talk failure, cleared on the next start attempt. Preview failure is separate and raised by `session.wait()`. |
-| `conversation.wait(timeout=None)` | Wait interruptibly and raise asynchronous talk/audio errors. A finite nonnegative timeout leaves the handle active; it is not a recording duration. |
-| `conversation.active`, `conversation.error` | Active state and first asynchronous error of this particular handle. |
-| `conversation.close()` | Same ownership boundary as `stop_talk()`; also called by `with session.start_talk() as conversation:`. Never closes the parent preview. |
-
-Duplicate/parallel starts are rejected rather than opening multiple
-microphones or talk connections. Starting from a producer/status callback
-is rejected because a blocking readiness wait would deadlock that reader;
-call it from the application's control thread. Missing audio times out before
-the talk handshake: the shared-preview first-audio gate allows at most
-`2 * connect_timeout`, including an already-starting preview. The subsequent
-talk handshake has its own `connect_timeout`. Stopping during startup cancels
-talk without closing preview. Local device initialization follows OS/driver
-timing; it has no separate hard cancellation guarantee.
-
-Talk/device failures close only conversation and remain available through
-`conversation.wait()` / `session.talk_error`; `session.wait()` still waits for
-the preview, not talk. Parent preview failure or `session.close()` stops both.
-No automatic restart occurs. If RTSP has `audio=True`, mute VLC while the
-conversation plays incoming sound locally to avoid hearing it twice.
-RTSP `audio=True` retains its own strict codec/timestamp checks; an invalid
-RTSP audio profile can still stop the parent independently of talk.
-
-For a standalone blocking conversation without RTSP, `Camera.converse()` is
-still available. It creates its own preview; **do not start it alongside an
-existing RTSP session** when you want shared media. The lower-level `talk()`
-API remains for application-supplied PCM without local audio devices.
-
-| Method | Returns | Purpose |
-| --- | --- | --- |
-| `converse(channel=None, input_device=None, output_device=None, duration_seconds=None, stop_event=None)` | `None` | Blocking computer conversation until Ctrl+C, cancellation, duration or error. Both local audio and the two LAN sessions are closed on exit. |
-
-| Parameter | Meaning |
-| --- | --- |
-| `channel` | Selected preview panel, defaulting to the Camera's channel; same validation as `talk()`. |
-| `input_device`, `output_device` | Exact OS device names, or `None` for defaults. Missing/ambiguous explicit names are errors, not silent fallback. |
-| `duration_seconds` | Standalone `Camera.converse()` only: finite positive duration after audio starts. Session `start_talk()` has no duration; stop it explicitly. |
-| `stop_event` | Optional `threading.Event`; set it from another thread to stop. A pre-set event starts neither audio nor a connection. Startup TCP stages still have their own `connect_timeout` bounds. |
-
-**Use headphones.** This is simultaneous transmit/receive (`full_duplex=True`),
-not push-to-talk, and does not implement acoustic echo cancellation, automatic
-gain control or noise suppression. Speakers can produce feedback. Firmware
-may impose its own half-duplex behavior; the physical PC path still needs
-validation. OS microphone permission and working local audio drivers are
-required. The optional `miniaudio` backend handles device-rate conversion to
-8000 Hz mono signed PCM16. A missing physical backend is an error, not a
-successful silent session.
-
-Native audio callbacks never wait for network I/O. Each PCM queue is bounded
-to 200ms and drops the oldest samples on overload; when capture falls behind,
-only its newest complete 40ms block is sent, not a burst of stale speech.
-Capture is clocked by the audio device, without adding the raw PCM sender's
-playback wait a second time. This is real-time voice, not lossless recording.
-Microphone capture starts only after talk is ready.
-Ctrl+C propagates as `KeyboardInterrupt` after cleanup (the example catches
-it for a quiet exit). Local failures raise `AudioDeviceError`; camera failures
-retain `QuiiConnectionError`. Neither causes automatic reconnect/replay.
-Captured audio is not saved or logged. Other Camera methods and imports do
-not activate local audio and do not require the optional dependency.
-Audio devices belong to the machine running Python, not the RTSP viewer.
-Running this on a headless Pi does not give it access to a laptop microphone.
+[Start and stop a conversation](audio.md#computer-conversation-experimental)
+from a computer, including on an existing RTSP preview. Requires the audio extra.
 
 ## RTSP Streaming
 
@@ -545,10 +326,15 @@ Running this on a headless Pi does not give it access to a laptop microphone.
 | --- | --- | --- |
 | `serve_rtsp(host="127.0.0.1", port=8554, path="/live", audio=False, reconnect=False)` | `CameraRtspStream` | Start a listener and one background preview producer; audio and LAN recovery are opt-in. |
 
-```python
-from quii_helper import Camera, load_config
+After [LAN setup](setup.md#later-runs-load-and-view-locally), run this from
+the directory containing `.env` and `data/stream_credentials.json`. It reuses
+the saved credentials without contacting the cloud.
 
-camera = Camera(config=load_config(), status=print)
+```python
+from quii_helper import Camera, CameraStreamCredentials, load_config
+
+saved = CameraStreamCredentials.load("data/stream_credentials.json")
+camera = Camera(config=saved.lan_config(load_config()), status=print)
 
 try:
     with camera.serve_rtsp(port=8554) as session:
@@ -560,6 +346,10 @@ except KeyboardInterrupt:
 Open the URL in VLC after `RTSP stream ready`. The helper forwards
 the QUII H.264 preview; it does not enable native RTSP on the camera or require
 FFmpeg. Each call opens its own preview session.
+
+If you keep `STREAM_KEY` and `AUTH_CODE` in your LAN settings instead of a
+JSON file, skip the file load and use `Camera(config=load_config(), status=print)`.
+Keep `CAMERA_CONNECTION_MODE=lan` for direct playback.
 
 Pass **`audio=True`** for H.264 plus G.711
 A-law/mu-law, 8000 Hz mono. Both tracks use **the same camera connection and
@@ -610,7 +400,7 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.stats` | Current RTSP/H.264 counters and `talk_active`. |
 | `session.wait(timeout=None)` | Wait for completion; re-raise producer failure; remain responsive to `Ctrl+C`. A timeout alone does not close the stream. |
 | `session.close()` | Request cancellation and release the listener; also called by the context manager. |
-| `session.start_talk()` / `session.stop_talk()` | Explicit PC conversation on the same LAN preview; see [computer conversation](#computer-conversation-experimental). Preview alone never opens audio devices. |
+| `session.start_talk()` / `session.stop_talk()` | Explicit PC conversation on the same LAN preview; see [computer conversation](audio.md#computer-conversation-experimental). Preview alone never opens audio devices. |
 
 `session.stats` remains an ordinary dictionary, with typed keys for IDE/static
 checking. `rtsp_clients` counts currently registered clients, including those
@@ -665,8 +455,11 @@ messages without disabling application messages.
 Standalone scripts can call `configure_logging(replace_existing=True)` to
 own all sinks and read `LOG_LEVEL` from `.env`. This deliberately replaces
 existing sinks; do not use it casually in an embedding application. INFO is
-user-facing progress; DEBUG adds protocol counters and diagnostics. Redact
-logs before sharing them.
+user-facing progress; DEBUG adds protocol counters and diagnostics.
+Known credential fields are masked in XML/JSON exchanges. Sensitive fields
+are omitted from model representations, not removed from the objects.
+Do not log raw responses or `dataclasses.asdict()` output. Review logs
+before sharing them; device metadata can still be private.
 
 ## Cloud Read-Only Methods
 
@@ -699,7 +492,10 @@ push notifications, open a preview or send device/door commands. The existing
 cloud account/device/app settings and auth URL are required; with those values
 already configured, this flow does not read APK assets. The shared config
 validator still requires `CLOUD_SERVICE_URL`, even though no discovery query
-is sent here.
+is sent here. Both configured URLs must use HTTPS. Redirects are not followed.
+Login and device-token replies must each report a single successful result.
+Missing or ambiguous login sessions and mismatched device IDs raise
+`QuiiConnectionError`; no credentials from that exchange are returned.
 
 Before calling this method, complete the
 [first-run cloud configuration](setup.md#first-run-fetch-and-save):
@@ -721,6 +517,13 @@ matches the existing LAN session. This API is distinct from the local CGI
 | --- | --- |
 | `credentials.save(path, overwrite=True)` | Write minimal versioned JSON atomically; create parent directories and return its absolute `Path`. The default still replaces an existing file. With `overwrite=False`, atomically refuse an existing destination, including a racing writer. |
 | `CameraStreamCredentials.load(path)` | Read and validate that file (up to 4 KiB); perform no network request or refresh. |
+| `saved.lan_config(config, auth_only=False)` | Return a LAN copy with the saved pair, keeping host, panel and quality. A configured device ID must match; otherwise raise `ConfigurationError`. If absent, the ID comes from the file. |
+
+Use `auth_only=True` for CGI-only operations such as archive listing.
+The copy then has no stream key, even if the original settings had one.
+The CLI applies the same ID check when you pass `--credentials FILE`.
+Unlike this Python helper, LAN CLI commands require the configured mode
+to be `lan` and reject an explicit `cloud` mode.
 
 `overwrite=False` uses hard-link publication on the destination
 filesystem; unsupported filesystems fail rather than silently replacing a file.
@@ -748,16 +551,8 @@ without a cloud account or environment configuration:
 from quii_helper import AutonomousConfig, Camera, CameraStreamCredentials
 
 saved = CameraStreamCredentials.load("data/stream_credentials.json")
-camera = Camera(
-    config=AutonomousConfig(
-        device_host="192.0.2.10",
-        device_id=saved.device_id,
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
-        channel=1,
-        stream=2,
-    )
-)
+settings = AutonomousConfig(device_host="192.0.2.10", channel=1, stream=2)
+camera = Camera(config=saved.lan_config(settings), status=print)
 with camera.serve_rtsp(port=8554) as session:
     session.wait()
 ```
@@ -765,8 +560,8 @@ with camera.serve_rtsp(port=8554) as session:
 Use the correct camera IP/channel/stream for the device identified by
 `saved.device_id`; the file does not discover the camera's current address.
 `AutonomousConfig` defaults to LAN and reads neither process values nor `.env`.
-To use `.env` for the local IP/channel/stream instead, use `config=load_config()`
-and explicitly pass `connection_mode="lan"` and the loaded key/auth fields.
+To use `.env` instead, import `load_config` and set `settings = load_config()`.
+The helper checks the ID in those settings before using either secret.
 The same LAN Camera can call `snapshot()` or `save_video(15)` instead of
 `serve_rtsp()`. JPEG/MP4 needs FFmpeg; RTSP does not.
 
@@ -817,7 +612,7 @@ next_page = camera.get_cloud_call_events(
 `get_call_events()` remains a compatible alias of `get_cloud_call_events()`.
 There is no difference in filters, authentication or results; neither method
 reads a local event log. For LAN archive additions, use the separate
-[archive observer](#local-archive-observations), with its different semantics.
+[archive observer](archive-api.md#local-archive-observations), with its different semantics.
 
 | Argument | Default and meaning |
 | --- | --- |
@@ -897,14 +692,18 @@ Additional arguments are shown in the tables; arguments with defaults are option
 
 Most responses expose `error` and `raw` (parsed response/raw XML or JSON).
 `error=0` is success; `-1` with empty content often indicates unsupported/rejected
-firmware functionality. Derived tuples do not carry a separate error code.
+firmware functionality. XML and JSON CGI replies must contain one body with a
+single integer `error`. Decimal integer strings are accepted; JSON booleans
+and floats are not. Missing, malformed or ambiguous status raises
+`QuiiConnectionError`, including on archive pages. It is not an empty
+successful result. Derived tuples do not carry a separate error code.
 `get_device_profile()` aggregates multiple queries and command statuses; it
 is not a single lightweight request.
 
 [Device/Product](#device-and-product) | [Network/Storage](#network-and-storage) |
 [Video](#video-and-encoding) | [Alarms](#alarm-and-detection) |
 [Accessories](#accessories-and-device-features) | [Upgrade](#upgrade-information) |
-[Archive](#archive-queries)
+[Archive](archive-api.md#archive-queries)
 
 ### Device And Product
 
@@ -997,301 +796,18 @@ These are queries, not firmware-update commands.
 
 ## Archive Queries
 
-The archive queries are local CGI methods with the same common arguments and
-credentials as [local inspection](#local-device-read-only-methods). They list
-archive metadata. Use the separate experimental LAN TCP method
-`download_record()` to retrieve an archived picture or video as bytes.
-Archived H.264 + G.711 video downloads were verified on Tantos/Pi; the owner
-also confirmed correct image and sound in a downloaded MP4. Archived JPEG
-downloads are community verified on Intelbras Allo wT7 `IDS94B1W` using
-`main` commit `1d6d81d` and the explicit `pipelined` variant described below.
-See [Tantos archive tests](../COMPATIBILITY.md#tantos-archive-downloads) and
-[Intelbras reports](../COMPATIBILITY.md#intelbras-allo-wt7-community-reports)
-for the distinct validation scopes; other model/firmware combinations are
-unverified.
-For terminal selection and scripted downloads with the default protocol, see
-the [archive CLI](archive-cli.md). Interactive archive playback/seek is not exposed.
-
-| Method | Returns | Purpose |
-| --- | --- | --- |
-| `get_record_config_info(channel_id=1)` | `CameraDeviceRecordConfigInfo` | Recording mode, stream, and schedule. |
-| `get_record_session_info(start_time=..., end_time=...)` | `CameraDeviceRecordSessionInfo` | Open a read-only archive search session. |
-| `get_record_message_info(session_id=...)` | `CameraDeviceRecordMessageInfo` | Read one page for the returned search-session id. |
-| `list_record_files(start_time=..., end_time=..., max_pages=32)` | `CameraDeviceRecordListInfo` | Collect archive entries overlapping an inclusive device-local interval, up to a page cap. |
-| `watch_archive_events(start_time=..., end_time=...)` | `Iterator[CameraArchiveEvent]` | Poll local archive metadata, suppressing the baseline and duplicates. Not confirmed calls. |
-| `get_record_alarm_info(timestamp=...)` | `CameraDeviceRecordAlarmInfo` | Read archive entries associated with an alarm timestamp. |
-| `download_record(entry, timeout=30.0, max_bytes=16777216, protocol="default")` | `bytes` | Download an archived JPEG or H.264 MP4 over LAN TCP, without live preview. |
-
-Time/session arguments shown as `...` are **required strings**. The search
-methods and `get_record_alarm_info()` also accept `channel_id=1`,
-`file_type="all"` (or `"picture"` / `"video"`), `occur_type="all"`, and
-`stream="all"` (or `"main"` / `"sub"`).
-The alarm query additionally accepts `alarm_type=None` and `alarm_id=None`.
-Archive search sessions and pages (including `list_record_files()` and
-`watch_archive_events()`) connect directly to the CGI address without using
-system HTTP(S) proxies or following redirects. HTTPS still uses the configured
-certificate verification. Other CGI commands keep their existing behavior.
-Preserve the device's timestamp convention; archive strings and cloud-history
-time bounds are different interfaces and must not be assumed interchangeable.
-
-`list_record_files()` accepts `YYYY-MM-DD HH:MM:SS`, native
-`YYYY-MM-DDtHH:MM:SSz`, and legacy `YYYY-MM-DDTHH:MM:SS` (also with a trailing
-literal `Z`). These are **device-local wall times**, not UTC timestamps;
-offsets/fractions are not accepted, and start must be strictly before end.
-Both bounds are inclusive, including an end exactly at midnight.
-
-Internally it searches from `00:00:00` on the first date to `23:59:59` on the
-last date in **one native search per selected type**, not one per day, then
-filters the returned records back to the requested interval.
-This avoids observed Tantos CGI time-of-day filtering;
-callers must not replace their own end time with the end of the day. Pictures
-are points at their start time; returned videos are retained when their time
-span overlaps the interval, even when they start before its lower bound.
-Firmware may omit recordings that began before the searched calendar days.
-An absent video end is acceptable when the known start proves inclusion or
-exclusion; an earlier video with no end cannot be classified reliably.
-Unusable or ambiguous timestamps raise `QuiiConnectionError`, not a false
-successful empty list.
-
-The default `file_type="all"` is a **logical union of explicit `video` then
-`picture` searches**, not a native `all` filter or a retry after an empty reply.
-Both must succeed and complete. Either failure stops the sequence and returns
-no aggregate `records`; transport/metadata exceptions propagate. An empty
-successful subquery is valid. Duplicates are removed by type, channel, filename,
-picture index and start time, retaining video-then-picture server order, not a
-global timestamp sort. These are two sequential snapshots, not an atomic view.
-Use an explicit type to reduce traffic or if the other type is unsupported;
-custom native selectors still perform one search unchanged.
-
-The list result exposes filtered `records`, fetched native **unfiltered**
-`pages`, and completion information. For logical `all`, `searches["video"]`
-and `searches["picture"]` preserve each attempted search's result, including its
-real session id and pages. If the first search fails, the second is not attempted
-and its key is absent. The aggregate has `session_id=""` and `session=None`:
-there is no single native session. Its `pages` concatenate the attempted native
-pages. Explicit types retain their native session fields and empty `searches`.
-These diagnostics contain private metadata; do not post them unredacted.
-
-Check both `error` and `completed` before using records. `max_pages` caps each
-type's expanded whole-day search, so a narrow requested interval can still
-require multiple pages. A page cap is not proof of a complete archive search.
-For unchanged native bounds and record metadata, use
-`get_record_session_info()` / `get_record_message_info()` directly.
-Calendar/day/month queries are not exposed by this API.
+[List recordings](archive-api.md#archive-queries) with local CGI auth. For
+terminal use, see the [archive CLI](archive-cli.md).
 
 ### Local Archive Observations
 
-`watch_archive_events()` is a synchronous, LAN-only iterator over **new archive
-entries**, not a live ringing subscription. It uses the local CGI
-`list_record_files()` path, opening a **fresh search session per selected type
-each poll**; an old search session may be a fixed snapshot. It never starts
-preview, downloads, cloud authentication, device-setting changes or door commands.
-
-```python
-from quii_helper import Camera, load_config
-
-camera = Camera(config=load_config(), connection_mode="lan")
-# Replace these bounds with a narrow interval in the device's local clock.
-# Include the whole upcoming observation window, not only past timestamps.
-for event in camera.watch_archive_events(
-    start_time="2026-11-10 12:00:00",
-    end_time="2026-11-10 12:10:00",
-    file_type="all",  # Two searches per poll: video, then pictures.
-    interval_seconds=5,
-    duration_seconds=180,
-):
-    print(event.kind, event.observed_at, event.record.start_time)
-```
-
-| Argument | Default and meaning |
-| --- | --- |
-| `start_time`, `end_time` | Required fixed `YYYY-MM-DD HH:MM:SS` bounds in the **device-local** clock, start before end. No host-timezone assumption or conversion. |
-| `interval_seconds` | `5.0`; finite and positive. Reads never overlap. If a read or consumer exceeds the interval, wait another interval instead of catching up in a burst. |
-| `duration_seconds` | `180.0`; finite and positive, starting when iteration begins. Stops new polls, not an in-flight poll batch or delivery of its fetched entries. Consumer processing counts toward the budget. |
-| `max_seen_records` | `10000`; positive integer cap on unique identities, including the baseline. Stops with an error on overflow, never silently evicts and re-emits old entries. |
-| `max_pages` | `32`; positive integer page limit for **each type's search**. A capped/incomplete search is an error, not an empty result. |
-| `file_type` | `"all"` combines two explicit searches, `"video"` then `"picture"`, rather than sending native `"all"`. An explicit selector uses one search. |
-| Other archive/CGI selectors | Same as `list_record_files()`: `channel_id=1`, `occur_type="all"`, `stream="all"`, `port=80`, `scheme="http"`, `auth_code=None`, `verify_tls=None`, `debug=False`. |
-
-The watcher serializes these human-readable bounds as
-`YYYY-MM-DDtHH:MM:SSz` for CGI, matching both original clients. The lowercase
-`t` and `z` are literal separators, not a request to convert local time to UTC.
-`list_record_files()` then searches whole days and filters to the original
-inclusive interval, including when it crosses midnight. Its
-`file_type="all"` uses the same two-search policy for direct Python calls,
-the watcher and CLI. The watcher delegates once per poll to this common method.
-
-With the watcher's `"all"`, both searches must succeed and complete before the
-baseline or any later batch is accepted. There is no partial delivery, native
-`"all"` attempt or automatic retry. The shared identity limit covers both types;
-duplicates are suppressed even if firmware returns overlapping results. Results
-retain video-then-picture query order, not a global timestamp sort. These are
-two sequential snapshots, not an atomic view of the device. Use explicit
-`"video"` or `"picture"` to reduce traffic or if the other type is unsupported;
-the watcher never silently ignores an unsupported type.
-
-Configure `CAMERA_DEVICE_HOST` and local `AUTH_CODE`, or pass `device_host` and
-`auth_code` to `Camera`. A saved credential file's `auth_code` can be supplied
-explicitly; this method does not load or refresh it. No stream key, native
-crypto asset or cloud settings are needed for these metadata queries. Prefer
-a narrow recent time range: searching the entire archive can take longer than
-the polling interval. Server order and channel selectors are firmware-specific.
-
-The first **complete successful** poll batch is the baseline, even if empty; it
-emits no entries. With library logging enabled, **Archive baseline ready**
-indicates when this finishes. Later unseen identities are emitted once per
-iterator run. Deduplication uses type, channel, filename, picture index and
-start time, not mutable end time, size, URLs or session-relative record ids.
-It is not persisted across runs. Previously unseen old entries may be delayed
-history; overwritten or short-lived entries can be missed between polls.
-
-`CameraArchiveEvent.record` contains the original `CameraDeviceRecordFileInfo`;
-`observed_at` is aware UTC **observation time**, not ring time. Device timestamps
-remain untouched. `kind` is always `"archive_record_added"`. The record is
-hidden from the event's repr, but accessing/serializing its metadata can expose
-private filenames or URLs. Do not post raw records or enable raw debug logs
-in a public report.
-
-`ConfigurationError` reports invalid bounds/settings. `QuiiConnectionError`
-stops iteration on a failed/incomplete query, missing usable identity or memory
-limit. Errors are never treated as empty history; there is no automatic retry.
-Stopping iteration starts no further work, and Ctrl+C interrupts normal polling.
-
-**Recording settings determine coverage.** Enable automatic saving on a call
-on the device itself if using this as an observation aid. Both picture and
-video metadata are supported, but native file selectors depend on firmware.
-On tested Tantos, a native `"all"` query returned no entries where `"video"`
-returned two. `list_record_files()` now avoids that filter for all callers by
-querying both types explicitly. Low-level session/message methods retain native
-selector behavior. An empty result is still not proof that
-no call occurred. Disabled saving, missing/full storage or recording failure
-may also produce no entry. A video can appear
-only after it finishes; pictures might appear earlier, but photo-mode latency
-has not been verified. Phone-only recordings are not the monitor archive.
-On Tantos, ring-triggered and manually started monitor videos both had
-`occur_type="manual"`; it is **not a reliable call classification**. Do not
-automatically open a door based on this iterator.
-
-From a configured checkout, run `python -m examples.watch_archive_events` for
-an interactive device-clock prompt and a three-minute watch. Like
-`examples.lan_rtsp`, it loads `data/stream_credentials.json`; it passes the
-file's device id/auth code to a LAN camera, without using the stream key or
-fetching credentials. Invalid clock input is retried and Ctrl+C cancels the
-prompt or polling. The library method itself still needs only a local host
-and auth code, not a JSON file. See
-[setup](setup.md#local-archive-observations) and the dated
-[Tantos observations](../COMPATIBILITY.md#tantos-archive-observations).
+[Watch new entries](archive-api.md#local-archive-observations) with a fixed
+device-clock window. Archive additions are not confirmed calls.
 
 ### Archive Downloads And Metadata
 
-Entries preserve `picture_index` (`idx`, including zero/leading zeros),
-`frame_rate` (`idf`), and `stream` (`ids=1/2` maps to `main/sub` if no explicit
-stream is provided), alongside the complete `raw` metadata. `file_size` keeps
-the original CGI value (KiB in the inspected apps), not an exact JPEG byte
-count. Native `record/datalist/data` entries and `record/page` status are
-recognized; an empty `datalist` does not create a phantom file.
-
-`download_record()` requires `connection_mode="lan"`, the device IP/native
-`stream_port` (normally `34567`, not the CGI port), and a saved `stream_key` /
-`auth_code` pair. Pass an entry from the same device with
-`file_type="picture"` or `"video"` and a native `file_name`; pictures also
-require `picture_index` (native `idx`).
-`entry.url` is ignored. It never opens a preview, contacts the cloud, refreshes
-credentials, or saves a permanent result file. JPEG does not need FFmpeg or
-temporary files. Video requires FFmpeg on PATH and uses private temporary
-files under `Camera(data_dir=...)`, removed on success, failure, and interrupt.
-
-The native `file_name` selects the file and channel; `entry.start_time` selects
-the initial Seek when supplied, otherwise the filename start time is used.
-Accepted `start_time` syntax is `YYYY-MM-DD[tT ]HH:MM:SS[zZ]?`: device-local
-calendar fields, with no timezone conversion even when a `z`/`Z` suffix is
-present. UTC offsets are not accepted.
-
-The default sequence is Setup `A9` (byte 9 = 1), Open `02`, Seek `05`, playback
-mode `15` (1/1), CPacket payloads, then authenticated EOF `08`.
-Only LAN-live AES-256/SHA256 is supported, without separately encrypted media.
-Integrity checks cover complete CPacket framing and JPEG SOI/EOI markers,
-**not full JPEG decoding**. The transport is closed on success and failure.
-
-`protocol="pipelined"` is an
-explicit alternative for firmware such as the Intelbras Allo wT7; it is not
-selected automatically. It requires the same LAN
-key/auth pair, plus the device's cloud `dynamic_password` and original-app
-`oem` in `AutonomousConfig`. The dynamic password is distinct from `auth_code`
-and the cloud account password. Pass it explicitly; `load_config()` does not
-read a new environment variable for it, and `CameraStreamCredentials.save()`
-does not persist it. Use `AutonomousConfig(..., dynamic_password=...)` or
-`load_config(dynamic_password=...)` with credentials obtained by your cloud
-integration, retaining the configured LAN key/auth pair and OEM. Then call
-`camera.download_record(entry, protocol="pipelined")`.
-
-This variant sends Open/Seek/Playback/`07` before reading replies and uses the
-`adminapp` dynamic-password/OEM authentication form. JPEG transfers may end at
-a structural EOI without EOF `08`; metadata segments, escaped bytes and restart
-markers are accounted for, not merely searched for `FF D9`. Complete CPackets
-are still required, trailing bytes are rejected, and disconnect alone is not
-success. Video still requires EOF `08`. The existing default protocol is the
-verified Tantos path; the Intelbras alternative is not a universal replacement.
-
-The Intelbras owner confirmed that this public-API path returned a complete
-53,755-byte JPEG that opened and decoded at 1280x720 without FFmpeg errors.
-This is an archived picture, not a live snapshot resolution test or evidence
-that archived-video download or high-level talk works on Intelbras.
-
-Video is remuxed to MP4 without re-encoding H.264. Native per-frame timestamps
-are retained, including variable frame intervals; the search interval or
-filename duration is never used to stretch frames. Only the final frame's
-duration is inferred from its reported FPS, or previous positive frame intervals
-when FPS is absent. Equal timestamps are accepted without dropping frames;
-the MP4 muxer may separate them by one container tick. If all timestamps are
-equal and FPS is unknown, export fails rather than inventing a duration.
-Supported G.711 A-law/mu-law, 8000 Hz mono audio is converted to
-AAC; clips without audio remain video-only. Unsupported codecs (including
-H.265/AAC input), backwards timestamps or gaps over 30 seconds, or parameter-set and
-resolution changes fail explicitly instead of returning a misleading clip.
-The retained video-frame count is capped at 65,536 and each access unit at
-4,096 NAL units. Native non-media metadata frames E7/E8 are ignored, but their
-payload still counts toward the transfer limit.
-
-`timeout` is a positive finite total deadline, including setup, transfer and
-MP4 export, not a per-read timeout. `max_bytes` limits received media payload
-and the final JPEG/MP4 size, defaulting to 16 MiB. Increase both limits for
-longer/larger clips. It is not a limit on peak RAM or temporary disk usage.
-An incomplete or oversized clip is rejected, never silently size-truncated.
-`ConfigurationError` reports invalid/unsupported metadata, configuration,
-or limits before transport; `QuiiConnectionError` reports transport failure or
-device rejection; `CameraCaptureError` reports missing, truncated, oversized,
-or invalid media, or expiry of the total deadline. `MediaRenderError` reports
-missing FFmpeg or failed MP4 export.
-
-With an already configured LAN `camera`, query pictures and download their
-bytes without assuming the archive is nonempty or saving anything to disk:
-
-```python
-from quii_helper import QuiiConnectionError
-
-pictures = camera.list_record_files(
-    start_time="2026-10-29t00:00:00z",
-    end_time="2026-10-29t23:59:59z",
-    file_type="picture",
-)
-if pictures.error != 0 or not pictures.completed:
-    raise QuiiConnectionError(
-        f"Archive search failed or incomplete (error={pictures.error})"
-    )
-for entry in pictures.records:
-    jpeg_bytes = camera.download_record(entry)
-```
-
-Replace the bounds with a narrow interval in the device's local clock. The
-literal lowercase `t`/`z` match both vHome and vEye Pro; they do not convert
-the clock to UTC. The list method uses the whole-day CGI search and exact
-interval filtering described above. Check both `error` and `completed` before
-using `records`: failed or incomplete searches can still contain partial entries.
-A successful complete empty search simply downloads nothing.
-For videos, query with `file_type="video"`, then pass a returned entry to the
-same method, for example `camera.download_record(entry, timeout=120, max_bytes=67108864)`.
-The returned bytes are MP4, not a copy of an on-device MP4 file.
+[Download a recording](archive-api.md#archive-downloads-and-metadata) from
+the local device with its saved key/auth pair.
 
 ## Door Control
 
@@ -1397,7 +913,7 @@ from its root after installation/configuration:
 | `python -m examples.discover_env_values` | Service discovery; prints candidate cloud settings. |
 | `python -m examples.call_events` | Read one history page; may create an alarm reader session. |
 | `python -m examples.watch_call_events` | Poll the first cloud history page every five seconds for up to three minutes; baseline and in-memory deduplication, no door commands. |
-| `python -m examples.watch_archive_events` | Load `data/stream_credentials.json` like LAN RTSP, ask for the monitor's current clock, then observe new local archive pictures/videos every five seconds for three minutes. Requires the LAN host and device-side saving; no cloud, downloads, preview or door commands. |
+| `python -m examples.watch_archive_events` | Reuse the saved JSON for CGI auth, ask for the monitor's current time, then poll `CAMERA_CHANNEL` every five seconds for three minutes. Requires the LAN host and device-side saving; no cloud, downloads, preview or door commands. |
 | `python -m examples.snapshot` | Capture one JPEG. |
 | `python -m examples.save_video` | Record the example's default 30-second collection window. |
 | `python -m examples.serve_rtsp` | Serve RTSP on localhost port `8554`. |
@@ -1408,11 +924,9 @@ from its root after installation/configuration:
 | `python -m examples.converse` | Experimental shared-preview RTSP plus explicit PC conversation. Enter starts/stops talk; video continues afterwards. Requires saved LAN credentials and the `audio` extra; `--list-devices` only enumerates names. |
 | `python -m examples.open_door` | Print capability 24 and send a **real opening command** in auto mode. |
 
-The installed entry point `python -m quii_helper.main` also serves RTSP until
-`Ctrl+C`, without opening a door. It honors `CAMERA_CHANNEL` and `CAMERA_STREAM`,
-including named quality profiles, and no longer forces `live_newcn=True`.
-It still forces **`tls_verify=False`**, overriding `.env` for that option,
-but does not select cloud mode or load a saved JSON automatically.
-For saved-file LAN starts use `examples.lan_rtsp`; for environment-supplied
-keys and configured TLS policy use `examples.serve_rtsp`. The main entry point's
-TLS override is unrelated to native LAN TCP, which does not use HTTPS.
+The installed entry point `python -m quii_helper.main` serves RTSP with
+audio until `Ctrl+C`, without opening a door. It honors the configured mode,
+`CAMERA_CHANNEL`, `CAMERA_STREAM` and `TLS_VERIFY` (default `true`).
+In LAN mode it uses `STREAM_KEY` / `AUTH_CODE`, not a saved JSON file.
+For saved-file starts use `quii-helper rtsp --credentials FILE` or
+`examples.lan_rtsp`.

@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from quii_helper import Camera, CameraStreamCredentials
 from quii_helper.camera.device_cgi.archive import archive_record_key
 from quii_helper.cli.configuration import (
+    _apply_saved_credentials,
     _load_cli_config,
     _PreflightError,
     _setting_problem,
@@ -316,15 +317,9 @@ def _load_archive_config(
             raise _PreflightError(
                 "Cannot read saved JSON; check --credentials and its format/permissions."
             ) from None
-        if config.device_id and config.device_id != saved.device_id:
-            raise _PreflightError(
-                "DEVICE_ID and saved JSON refer to different devices."
-            )
-        config = replace(
-            config, device_id=saved.device_id, auth_code=saved.auth_code
+        config = _apply_saved_credentials(
+            config, saved, use_stream_key=download
         )
-        if download:
-            config = replace(config, stream_key=saved.stream_key)
     if not config.auth_code.strip():
         raise _PreflightError(
             _setting_problem(

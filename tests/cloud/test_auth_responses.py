@@ -31,6 +31,66 @@ def test_userauth_xml_version_is_explicit_and_not_frozen_from_env(
         assert ET.fromstring(body).findtext("header/version") == version
 
 
+@pytest.mark.parametrize(
+    "parse", [parse_login_response, parse_device_token_response]
+)
+@pytest.mark.parametrize(
+    "status",
+    [
+        "",
+        "<result/>",
+        "<result>private-marker</result>",
+        "<result>0</result><result>1</result>",
+        "<result>0<child/></result>",
+        "<result>0</result></header><header><result>0</result>",
+    ],
+)
+def test_auth_requires_one_explicit_success(parse, status):
+    root = _xml(
+        f"<response><header>{status}<session>ok</session></header><content/></response>"
+    )
+    with pytest.raises(QuiiConnectionError) as caught:
+        parse(root, "")
+    assert "private-marker" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "session",
+    [
+        "",
+        "<session> </session>",
+        "<session><id/></session>",
+        "<session>a</session><session>b</session>",
+        "<session><id>a</id><id>b</id></session>",
+        "<session>a<id>b</id></session>",
+    ],
+)
+def test_login_requires_unambiguous_session(session):
+    root = _xml(
+        f"<response><header><result>0</result>{session}</header></response>"
+    )
+    with pytest.raises(QuiiConnectionError, match="session"):
+        parse_login_response(root, "")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "<content><deviceid>a</deviceid><device-id>b</device-id></content>",
+        "<content><deviceid>a</deviceid></content><content><deviceid>b</deviceid></content>",
+        "<content><deviceid/></content>",
+    ],
+)
+def test_token_rejects_ambiguous_device_identity(content):
+    with pytest.raises(QuiiConnectionError):
+        parse_device_token_response(
+            _xml(
+                f"<response><header><result>0</result></header>{content}</response>"
+            ),
+            "",
+        )
+
+
 class CloudAuthResponseTests:
     def test_parse_login_response_reads_header_session_and_content(
         self,

@@ -35,11 +35,7 @@ def main() -> None:
     configure_logging(replace_existing=True)
     saved = CameraStreamCredentials.load("data/stream_credentials.json")
     camera = Camera(
-        config=load_config(),
-        connection_mode="lan",
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
-        channel=args.channel,
+        config=saved.lan_config(load_config()), channel=args.channel
     )
     try:
         with camera.serve_rtsp(port=args.port, audio=False) as session:

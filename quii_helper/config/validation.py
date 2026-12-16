@@ -1,4 +1,5 @@
 from quii_helper.support.errors import ConfigurationError
+from quii_helper.support.http import require_cloud_https
 
 STREAM_HIGH_QUALITY = 1
 STREAM_LOW_BANDWIDTH = 2
@@ -60,6 +61,8 @@ def validate_camera_app_config(config: object) -> None:
             "Extract these values from the decompiled vendor app and put "
             "them in .env, or pass them explicitly to Camera(...)."
         )
+    require_cloud_https(getattr(config, "auth_url"), "CLOUD_AUTH_URL")
+    require_cloud_https(getattr(config, "service_url"), "CLOUD_SERVICE_URL")
 
 
 def missing_camera_app_fields(config: object) -> list[str]:

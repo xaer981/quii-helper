@@ -71,6 +71,7 @@ from quii_helper.device.cgi.models import (
     DeviceWifiListInfo,
     DeviceWifiNetwork,
 )
+from quii_helper.device.http.xml import parse_response_xml
 
 _RECORD_SCHEDULE_DAYS = (
     "sunday",
@@ -96,12 +97,7 @@ _ALARM_SCHEDULE_DAYS = (
 def parse_cgi_response(command: str, raw_xml: str) -> DeviceCgiResponse:
     """Parse a device CGI XML response into a generic response model."""
 
-    root = ET.fromstring(raw_xml.encode("utf-8"))
-    body = root.find("./body")
-    if body is None:
-        raise ValueError("CGI response body not found")
-
-    error = _to_int(body.findtext("error"), default=0) or 0
+    body, error = parse_response_xml(command, raw_xml)
     content = body.find("content")
     return DeviceCgiResponse(
         command=command,

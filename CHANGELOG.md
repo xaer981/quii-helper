@@ -5,6 +5,62 @@ All notable changes will be documented in this file.
 This project follows a pre-`1.0` release model while the public API is still
 being stabilized.
 
+## 0.10.0 - 2026-12-16
+
+Reuse saved LAN credentials consistently across Python and the CLI. This
+release also protects existing raw recordings and tightens validation of
+cloud connections and device replies.
+
+### Added
+
+- `CameraStreamCredentials.lan_config(config, auth_only=False)` builds a LAN
+  copy of your settings without a network request. Set `auth_only=True` to
+  use local CGI without passing a stream key.
+- Separate guides for [app settings](docs/app-settings.md),
+  [audio and conversation](docs/audio.md) and the [archive API](docs/archive-api.md).
+  Existing reference links still lead to the relevant guides.
+
+### Security
+
+- Require final HTTPS endpoints for cloud HTTP calls and refuse redirects.
+  Reject ambiguous login/session results and device tokens identifying a
+  different device. Local CGI keeps its own HTTP/HTTPS selection.
+- Honor the configured TLS policy in `quii_helper.main` and verify the
+  cloud/P2P MQTT broker hostname by default.
+- Mask credentials, service discovery parameters and MQTT user keys in
+  diagnostics and model representations. Raw fields remain available to
+  applications and must still be kept private.
+
+### Fixed
+
+- Ignore unrelated MQTT replies, conflicting session identifiers and short
+  UDP probe packets during cloud/P2P setup. Respect the remaining timeout
+  when waiting for MQTT messages and active handshake packets.
+- Reject missing, malformed or ambiguous XML and JSON CGI status codes instead of
+  treating them as successful device or archive reads.
+- Preserve existing raw H.264 siblings when saving media. Resolve explicit
+  capture paths from the working directory and reject incompatible suffixes
+  or invalid archive page limits before device I/O.
+- Reject mismatched `DEVICE_ID` and saved credentials in `doctor` and `rtsp`
+  before starting a connection, consistent with the archive CLI and Python
+  examples that load saved credentials.
+- Pass the configured `CAMERA_CHANNEL` to the archive watcher example instead
+  of always querying channel 1. The API default remains unchanged.
+
+### Upgrade Notes
+
+- No public API was removed. Existing credential files and archive list
+  exports need no conversion. Check the device ID and LAN address before
+  reusing a file. Upgrading alone does not require another cloud login.
+- Use final HTTPS URLs without embedded credentials, query strings or
+  fragments for `CLOUD_AUTH_URL` and `CLOUD_SERVICE_URL`. Disabling certificate
+  verification does not enable HTTP or redirects.
+- Check [capture paths](docs/api.md#paths-and-output) if your application
+  supplies relative filenames. Use `.jpg` for snapshots and `.mp4` for video.
+  Explicit output files can still be replaced.
+- Review the [upgrade checklist](docs/stability.md#upgrade-checklist) before
+  updating integrations that import internal modules.
+
 ## 0.9.0 - 2026-11-27
 
 ### Added

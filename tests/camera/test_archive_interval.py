@@ -27,6 +27,16 @@ WINDOW = dict(
 )
 
 
+@pytest.mark.parametrize("limit", [True, False, 0, -1, 1.5, "1", None])
+def test_page_limit_checked_before_archive_session(monkeypatch, limit):
+    camera = Camera(device_host="192.0.2.10", auth_code="test")
+    session = Mock(side_effect=AssertionError("archive session started"))
+    monkeypatch.setattr(cgi, "fetch_record_session_info", session)
+    with pytest.raises(ConfigurationError, match="max_pages"):
+        camera.list_record_files(**WINDOW, max_pages=limit)
+    session.assert_not_called()
+
+
 def entry(start, end="", file_type="video"):
     return CameraDeviceRecordFileInfo(
         file_name="native-file",
@@ -344,3 +354,27 @@ def test_real_cgi_path_avoids_daily_filter_and_discards_unrequested_hours(
     assert result.completed and len(result.records) == 1
     assert len(result.pages[0].records) == 2
     assert commands == ["get.record.session", "get.record.message"]
+
+
+@pytest.mark.parametrize("status", ["", "<error/>", "<error>bad</error>"])
+def test_invalid_second_page_cannot_complete_archive(monkeypatch, status):
+    def reply(content, code="<error>0</error>"):
+        return (
+            f"<envelope><body>{code}<content><record>{content}"
+            "</record></content></body></envelope>"
+        ).encode()
+
+    post = Mock(
+        side_effect=[
+            reply("<id>session</id>"),
+            reply("<page>1</page><datalist/>"),
+            reply("<page>0</page><datalist/>", status),
+        ]
+    )
+    monkeypatch.setattr(transport, "_post_cgi_xml", post)
+    camera = Camera(
+        AutonomousConfig(device_host="192.0.2.10", auth_code="test")
+    )
+    with pytest.raises(QuiiConnectionError):
+        camera.list_record_files(file_type="all", **WINDOW)
+    assert post.call_count == 3

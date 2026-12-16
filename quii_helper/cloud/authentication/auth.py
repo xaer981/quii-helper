@@ -114,7 +114,7 @@ def get_device_token(
         verify_tls=verify_tls,
         cookie_jar=cookie_jar,
     )
-    return parse_device_token_response(root, raw)
+    return parse_device_token_response(root, raw, expected_device_id=device_id)
 
 
 def _validate_userauth_identity(

@@ -453,6 +453,22 @@ def test_saved_json_is_read_only_when_explicit_and_does_not_require_env_auth(
     assert not read.call_args.args[0].config.stream_key
 
 
+def test_missing_cgi_status_never_exports_an_empty_list(monkeypatch, capsys):
+    post = Mock(
+        side_effect=[
+            b"<envelope><body><error>0</error><content><record><id>one</id>"
+            b"</record></content></body></envelope>",
+            b"<envelope><body><content><record><page>0</page></record>"
+            b"</content></body></envelope>",
+        ]
+    )
+    monkeypatch.setattr(transport, "_post_cgi_xml", post)
+    assert cli.main(ARGS + ["--json", "--output", "records.json"]) == 1
+    assert not Path("records.json").exists()
+    assert not capsys.readouterr().out
+    assert post.call_count == 2
+
+
 def test_mismatching_device_id_and_saved_json_stop_before_reads(
     read, monkeypatch, capsys
 ):
@@ -754,7 +770,7 @@ def test_documented_list_commands_work_with_only_local_cgi_settings(
     captured = capsys.readouterr()
     assert "Records: 0" in captured.out
     assert (
-        json.loads(Path("records.json").read_text())["query"]["file_type"]
+        json.loads(Path("data/records.json").read_text())["query"]["file_type"]
         == "video"
     )
     assert [call.kwargs["file_type"] for call in read.call_args_list] == [

@@ -1,28 +1,18 @@
-import json
 import ssl
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from typing import Any, cast
 
-from quii_helper.device.http.json import build_common_json_request
-from quii_helper.device.http.xml import build_request_xml
+from quii_helper.device.http.json import (
+    build_common_json_request,
+    decode_json_cgi,
+)
+from quii_helper.device.http.xml import build_request_xml, parse_response_xml
 from quii_helper.device.security.auth import get_encrypt_password
 from quii_helper.support import redaction
+from quii_helper.support.http import NoRedirectHandler
 from quii_helper.support.log import logger
-
-
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self,
-        req: Any,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> None:
-        return None
 
 
 def request_cgi(
@@ -71,14 +61,9 @@ def request_cgi(
     if debug:
         _debug_exchange(xml_body, data)
 
-    root = ET.fromstring(data)
-    body = root.find("./body")
-    if body is None:
-        raise RuntimeError("response body not found")
-
-    error = (body.findtext("error") or "0").strip()
+    _, error = parse_response_xml(command, data)
     return {
-        "error": error,
+        "error": str(error),
         "raw": data.decode("utf-8", errors="replace"),
     }
 
@@ -124,15 +109,7 @@ def request_json_cgi(
     if debug:
         _debug_json_exchange(json_body, data)
 
-    raw = json.loads(data.decode("utf-8", errors="replace"))
-    body = raw.get("body")
-    if not isinstance(body, dict):
-        raise RuntimeError("JSON response body not found")
-
-    return {
-        "error": body.get("error", -1),
-        "raw": raw,
-    }
+    return decode_json_cgi(data)
 
 
 def _post_cgi_xml(
@@ -166,7 +143,7 @@ def _post_cgi_xml(
             response = urllib.request.urlopen(req, timeout=10, context=context)
         else:
             handlers: list[urllib.request.BaseHandler] = [
-                _NoRedirectHandler(),
+                NoRedirectHandler(),
                 urllib.request.HTTPSHandler(context=context),
             ]
             if direct:
