@@ -326,10 +326,15 @@ from a computer, including on an existing RTSP preview. Requires the audio extra
 | --- | --- | --- |
 | `serve_rtsp(host="127.0.0.1", port=8554, path="/live", audio=False, reconnect=False)` | `CameraRtspStream` | Start a listener and one background preview producer; audio and LAN recovery are opt-in. |
 
-```python
-from quii_helper import Camera, load_config
+After [LAN setup](setup.md#later-runs-load-and-view-locally), run this from
+the directory containing `.env` and `data/stream_credentials.json`. It reuses
+the saved credentials without contacting the cloud.
 
-camera = Camera(config=load_config(), status=print)
+```python
+from quii_helper import Camera, CameraStreamCredentials, load_config
+
+saved = CameraStreamCredentials.load("data/stream_credentials.json")
+camera = Camera(config=saved.lan_config(load_config()), status=print)
 
 try:
     with camera.serve_rtsp(port=8554) as session:
@@ -341,6 +346,10 @@ except KeyboardInterrupt:
 Open the URL in VLC after `RTSP stream ready`. The helper forwards
 the QUII H.264 preview; it does not enable native RTSP on the camera or require
 FFmpeg. Each call opens its own preview session.
+
+If you keep `STREAM_KEY` and `AUTH_CODE` in your LAN settings instead of a
+JSON file, skip the file load and use `Camera(config=load_config(), status=print)`.
+Keep `CAMERA_CONNECTION_MODE=lan` for direct playback.
 
 Pass **`audio=True`** for H.264 plus G.711
 A-law/mu-law, 8000 Hz mono. Both tracks use **the same camera connection and

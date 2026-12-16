@@ -309,8 +309,11 @@ device rejection; `CameraCaptureError` reports missing, truncated, oversized,
 or invalid media, or expiry of the total deadline. `MediaRenderError` reports
 missing FFmpeg or failed MP4 export.
 
-With an already configured LAN `camera`, query pictures and download their
-bytes without assuming the archive is nonempty or saving anything to disk:
+Use a LAN `camera` with the [full saved pair](api.md#stream-key-bootstrap-and-persistence),
+not the watcher's `auth_only=True` configuration. This example searches the
+camera's configured channel (`CAMERA_CHANNEL` with `load_config()`) and downloads
+matching pictures into memory. If your device numbers archive channels
+differently, pass the archive channel explicitly instead.
 
 ```python
 from quii_helper import QuiiConnectionError
@@ -318,6 +321,7 @@ from quii_helper import QuiiConnectionError
 pictures = camera.list_record_files(
     start_time="2026-10-29t00:00:00z",
     end_time="2026-10-29t23:59:59z",
+    channel_id=camera.config.channel,
     file_type="picture",
 )
 if pictures.error != 0 or not pictures.completed:

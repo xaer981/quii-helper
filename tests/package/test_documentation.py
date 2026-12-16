@@ -487,15 +487,13 @@ def test_documented_saved_key_rtsp_stays_lan_with_cloud_settings(
     blocks = PYTHON_BLOCK.findall(
         (ROOT / document).read_text(encoding="utf-8")
     )
-    source = next(
-        block
-        for block in blocks
-        if "CameraStreamCredentials.load(" in block
-        and "camera.serve_rtsp(" in block
-    )
+    sources = [block for block in blocks if "camera.serve_rtsp(" in block]
+    assert sources
     with (
         patch("quii_helper.load_config", return_value=config),
-        patch("quii_helper.CameraStreamCredentials.load", return_value=saved),
+        patch(
+            "quii_helper.CameraStreamCredentials.load", return_value=saved
+        ) as load,
         patch.object(Camera, "serve_rtsp", autospec=True) as serve,
         patch.object(
             Camera,
@@ -508,18 +506,29 @@ def test_documented_saved_key_rtsp_stays_lan_with_cloud_settings(
         ),
         patch("builtins.print"),
     ):
-        exec(compile(source, document, "exec"), {})
-    camera = serve.call_args.args[0]
-    assert camera.config.connection_mode == "lan"
-    assert camera.config.stream_key == saved.stream_key
-    assert camera.config.auth_code == saved.auth_code
-    assert camera.config.device_id == saved.device_id
+        for source in sources:
+            load.reset_mock()
+            serve.reset_mock()
+            exec(compile(source, document, "exec"), {})
+            load.assert_called_once_with("data/stream_credentials.json")
+            serve.assert_called_once()
+            camera = serve.call_args.args[0]
+            assert camera.config.connection_mode == "lan"
+            assert camera.config.stream_key == saved.stream_key
+            assert camera.config.auth_code == saved.auth_code
+            assert camera.config.device_id == saved.device_id
     assert config.connection_mode == "cloud"
 
 
 @pytest.mark.parametrize(
     "document",
-    ["README.md", "docs/setup.md", "docs/audio.md", "docs/archive-api.md"],
+    [
+        "README.md",
+        "docs/setup.md",
+        "docs/api.md",
+        "docs/audio.md",
+        "docs/archive-api.md",
+    ],
 )
 def test_saved_json_examples_reject_another_device(document: str) -> None:
     source = next(
@@ -660,6 +669,7 @@ def test_archive_download_example_checks_status_before_downloading(
         for index in range(record_count)
     ]
     camera = Mock(spec=Camera)
+    camera.config = AutonomousConfig(channel=2)
     camera.list_record_files.return_value = CameraDeviceRecordListInfo(
         error=error, completed=completed, records=records
     )
@@ -674,6 +684,7 @@ def test_archive_download_example_checks_status_before_downloading(
     camera.list_record_files.assert_called_once_with(
         start_time="2026-10-29t00:00:00z",
         end_time="2026-10-29t23:59:59z",
+        channel_id=2,
         file_type="picture",
     )
     assert camera.download_record.call_args_list == (
