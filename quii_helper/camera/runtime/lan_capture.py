@@ -7,6 +7,7 @@ from pathlib import Path
 
 from quii_helper.camera.connection.session import CameraConnector
 from quii_helper.camera.outputs.results import capture_done_message
+from quii_helper.io.paths import release_output_reservation
 from quii_helper.media.audio.recording import AudioRecording
 from quii_helper.media.frames.assembler import AssembledH264Stream
 from quii_helper.media.frames.assembler_state import (
@@ -156,13 +157,8 @@ def capture_lan_summary(
                 input_fps=float(frames[0]["fps"]) or None,
             )
         finally:
-            reservation = base.with_name(base.name + ".h264")
             if output_base is None:
-                try:
-                    if reservation.stat().st_size == 0:
-                        reservation.unlink()
-                except OSError:
-                    pass
+                release_output_reservation(base)
     emit(summary)
     status(capture_done_message(summary))
     return summary

@@ -3,9 +3,10 @@
 import json
 import os
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from quii_helper.config import AutonomousConfig
 from quii_helper.device.security.streamkey import validate_stream_credentials
 from quii_helper.support.errors import ConfigurationError
 
@@ -34,6 +35,40 @@ class CameraStreamCredentials:
         if not isinstance(self.device_id, str) or not self.device_id.strip():
             raise ConfigurationError("stream credentials require a device_id")
         validate_stream_credentials(self.stream_key, self.auth_code)
+
+    def lan_config(
+        self, config: AutonomousConfig, *, auth_only: bool = False
+    ) -> AutonomousConfig:
+        """Bind this pair to a copy of the supplied settings for LAN use.
+
+        Args:
+            config: Base settings, for example from `load_config()`. The
+                device host, channel and stream are kept. A missing device ID
+                is filled from the saved pair.
+            auth_only: Clear the stream key for CGI-only operations such as
+                listing archive entries, even if the base has an old key.
+
+        Returns:
+            A new LAN configuration. This does not contact the device or
+            cloud, verify the IP address, or refresh credentials.
+
+        Raises:
+            ConfigurationError: The configured device ID differs from the
+                saved one, or `auth_only` is not a boolean.
+        """
+        if not isinstance(auth_only, bool):
+            raise ConfigurationError("auth_only must be a boolean")
+        if config.device_id and config.device_id != self.device_id:
+            raise ConfigurationError(
+                "DEVICE_ID and saved JSON refer to different devices."
+            )
+        return replace(
+            config,
+            connection_mode="lan",
+            device_id=self.device_id,
+            auth_code=self.auth_code,
+            stream_key="" if auth_only else self.stream_key,
+        )
 
     def save(self, path: str | Path, *, overwrite: bool = True) -> Path:
         """Atomically save minimal plaintext JSON, optionally without replacement.

@@ -54,7 +54,9 @@ def test_example_uses_saved_lan_settings_and_selected_devices(
     monkeypatch.setattr("builtins.input", lambda _: "")
     converse.main()
     saved.load.assert_called_once_with("data/stream_credentials.json")
-    assert camera.call_args.kwargs["connection_mode"] == "lan"
+    bind = saved.load.return_value.lan_config
+    bind.assert_called_once_with("local settings")
+    assert camera.call_args.kwargs["config"] is bind.return_value
     assert camera.call_args.kwargs["channel"] == 2
     camera.return_value.serve_rtsp.assert_called_once_with(
         port=8554, audio=False

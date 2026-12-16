@@ -40,7 +40,6 @@ class CloudProbeFlow:
             cookie_jar=cookie_jar,
         )
         logger.debug("=== cloud_login_parsed ===")
-        logger.debug("{}", self._redact_raw(login_result))
 
         if not login_result["session_id"]:
             logger.debug("SKIPPED: session_id is empty")
@@ -66,12 +65,8 @@ class CloudProbeFlow:
             cookie_jar=cookie_jar,
         )
         logger.debug("=== get_device_token_parsed ===")
-        logger.debug("{}", self._redact_raw(token_result))
 
         self.quii_probe_runner.run(token_result)
-
-    def _redact_raw(self, result: dict[str, Any]) -> dict[str, Any]:
-        return {key: value for key, value in result.items() if key != "raw"}
 
 
 def run_cloud_flow() -> None:

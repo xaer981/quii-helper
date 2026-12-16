@@ -21,7 +21,7 @@ class EnvironmentSettings:
     project_root: Path
     default_assets_dir: Path
     default_native_lib_dir: Path
-    cloud_account: str
+    cloud_account: str = field(repr=False)
     cloud_password: str = field(repr=False)
     device_id: str
     camera_device_host: str
@@ -30,8 +30,8 @@ class EnvironmentSettings:
     cloud_client_uuid: str
     log_level: str
     cloud_auth_version: str
-    cloud_auth_url: str
-    cloud_service_url: str
+    cloud_auth_url: str = field(repr=False)
+    cloud_service_url: str = field(repr=False)
     camera_oem: str
     camera_app_id: int
     camera_client_type: int

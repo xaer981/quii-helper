@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import unquote, urlparse
 
 
@@ -7,10 +7,10 @@ class ParsedMqttUrl:
     scheme: str
     host: str
     port: int
-    username: str | None
-    password: str | None
+    username: str | None = field(repr=False)
+    password: str | None = field(repr=False)
     default_topic: str
-    params: dict[str, str]
+    params: dict[str, str] = field(repr=False)
 
     @property
     def pubtopic(self) -> str | None:

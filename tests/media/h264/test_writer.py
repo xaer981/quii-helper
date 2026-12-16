@@ -61,6 +61,33 @@ def test_raw_stream_survives_any_requested_render_failure(
         assert raw.read_bytes() == payload
 
 
+@pytest.mark.parametrize("existing", [b"", b"old video"])
+def test_failed_render_retains_new_raw_separately(
+    tmp_path, monkeypatch, existing
+):
+    original = tmp_path / "clip.h264"
+    original.write_bytes(existing)
+    stream = SimpleNamespace(
+        has_access_units=True,
+        stream_bytes=b"new video",
+        frames=[],
+        summary={},
+        audio=None,
+    )
+    monkeypatch.setattr(
+        writer,
+        "write_h264_mp4_if_decodable",
+        Mock(return_value=(False, "failed", "")),
+    )
+    result = writer.write_assembled_h264_stream(
+        tmp_path / "clip", stream, render_snapshot=False
+    )
+    assert original.read_bytes() == existing
+    raw = Path(result["stream_path"])
+    assert raw != original and raw.parent == tmp_path
+    assert raw.read_bytes() == stream.stream_bytes
+
+
 class H264WriterTests:
     def test_write_stream_bytes_reports_raw_stream_write_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

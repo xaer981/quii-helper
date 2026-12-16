@@ -25,6 +25,7 @@ data/*
 *.bin
 *.mp4
 *.jpg
+*.jpeg
 *.h264
 *.jsonl
 *.log
@@ -34,3 +35,6 @@ gitleaks-*.sarif
 # Minimal LAN secrets saved explicitly by the stream-key bootstrap example.
 stream_credentials.json
 .stream_credentials.json.*
+
+# Private archive list exported by the CLI.
+records.json

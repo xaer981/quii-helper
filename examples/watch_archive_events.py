@@ -2,7 +2,8 @@
 
 Run ``python -m examples.watch_archive_events`` from a configured checkout.
 Reuses data/stream_credentials.json like examples.lan_rtsp. Set the camera IP
-in CAMERA_DEVICE_HOST; the example uses only the file's device id/auth code.
+in CAMERA_DEVICE_HOST and the archive selector in CAMERA_CHANNEL (default 1).
+The monitor may report a different channel. Only the saved id/auth code is used.
 No cloud login or key refresh is attempted, even if the file is missing.
 Each poll delegates to Camera.list_record_files(file_type="all"):
 video, then pictures.
@@ -30,12 +31,7 @@ def main() -> None:
     try:
         config = load_config()
         saved = CameraStreamCredentials.load("data/stream_credentials.json")
-        camera = Camera(
-            config=config,
-            connection_mode="lan",
-            device_id=saved.device_id,
-            auth_code=saved.auth_code,
-        )
+        camera = Camera(config=saved.lan_config(config, auth_only=True))
         while True:
             try:
                 device_now = datetime.strptime(
@@ -52,7 +48,7 @@ def main() -> None:
                     flush=True,
                 )
         print(
-            "Watching archive additions every 5 seconds for 3 minutes. "
+            f"Watching CGI channel {config.channel} every 5 seconds for 3 minutes. "
             "Wait for 'Archive baseline ready' before testing. "
             "This is not a confirmed call detector; no door commands.",
             flush=True,
@@ -64,6 +60,7 @@ def main() -> None:
             end_time=(device_now + timedelta(minutes=4)).strftime(
                 "%Y-%m-%d %H:%M:%S"
             ),
+            channel_id=config.channel,
             file_type="all",
             interval_seconds=5,
             duration_seconds=180,

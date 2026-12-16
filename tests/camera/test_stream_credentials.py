@@ -45,6 +45,70 @@ def cloud_config(**overrides):
     return AutonomousConfig(**values)
 
 
+@pytest.mark.parametrize("configured_id", ["", "synthetic-device"])
+@pytest.mark.parametrize("auth_only", [False, True])
+def test_saved_pair_builds_independent_lan_config(configured_id, auth_only):
+    source = cloud_config(
+        device_id=configured_id,
+        device_host="192.0.2.10",
+        channel=2,
+        stream=1,
+        tls_verify=False,
+        stream_key="O" * 32,
+        auth_code="old-auth",
+    )
+    saved = credentials()
+    lan = saved.lan_config(source, auth_only=auth_only)
+    assert lan is not source and source.connection_mode == "cloud"
+    assert source.device_id == configured_id and source.auth_code == "old-auth"
+    assert source.stream_key == "O" * 32
+    assert lan.connection_mode == "lan" and lan.device_id == saved.device_id
+    assert lan.auth_code == AUTH
+    assert lan.stream_key == ("" if auth_only else KEY)
+    assert lan.device_host == "192.0.2.10" and not lan.tls_verify
+    assert (lan.channel, lan.stream) == (2, 1)
+
+
+def test_saved_pair_rejects_non_boolean_auth_only():
+    with pytest.raises(ConfigurationError, match="auth_only"):
+        credentials().lan_config(cloud_config(), auth_only="false")
+
+
+@pytest.mark.parametrize("auth_only", [False, True])
+def test_saved_pair_rejects_mismatched_device_without_exposing_values(
+    auth_only,
+):
+    with pytest.raises(ConfigurationError, match="DEVICE_ID") as error:
+        credentials().lan_config(
+            cloud_config(device_id="other-device"), auth_only=auth_only
+        )
+    for private in (AUTH, KEY, "synthetic-device", "other-device"):
+        assert private not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["lan_rtsp", "listen_audio", "converse", "talk", "watch_archive_events"],
+)
+def test_lan_examples_reject_other_devices_before_use(monkeypatch, name):
+    example = importlib.import_module("examples." + name)
+    monkeypatch.setattr("sys.argv", [name])
+    monkeypatch.setattr(example, "configure_logging", Mock())
+    monkeypatch.setattr(
+        example, "load_config", lambda: cloud_config(device_id="other-device")
+    )
+    monkeypatch.setattr(
+        example.CameraStreamCredentials,
+        "load",
+        Mock(return_value=credentials()),
+    )
+    camera = Mock(side_effect=AssertionError("camera must not start"))
+    monkeypatch.setattr(example, "Camera", camera)
+    with pytest.raises(ConfigurationError, match="DEVICE_ID"):
+        example.main()
+    camera.assert_not_called()
+
+
 @pytest.fixture
 def cloud(monkeypatch):
     seen = []
@@ -393,9 +457,10 @@ def test_bootstrap_example_saves_before_lan_rtsp_without_opening_door(
     lan_camera.serve_rtsp.side_effect = serve
     module.main()
     assert camera_cls.call_args_list[0].kwargs["connection_mode"] == "cloud"
-    assert camera_cls.call_args_list[1].kwargs["connection_mode"] == "lan"
-    assert camera_cls.call_args_list[1].kwargs["device_id"] == secret.device_id
-    assert camera_cls.call_args_list[1].kwargs["stream_key"] == KEY
+    lan = camera_cls.call_args_list[1].kwargs["config"]
+    assert lan.connection_mode == "lan"
+    assert lan.device_id == secret.device_id
+    assert lan.stream_key == KEY and lan.auth_code == AUTH
     context.__enter__.return_value.wait.assert_called_once_with()
     context.__exit__.assert_called_once()
     cloud_camera.open_door.assert_not_called()
@@ -462,13 +527,13 @@ def test_saved_key_example_forces_lan_without_bootstrap_or_door(
     else:
         module.main()
 
-    camera_cls.assert_called_once_with(
-        config=config,
-        connection_mode="lan",
-        device_id=saved.device_id,
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
+    camera_cls.assert_called_once()
+    lan = camera_cls.call_args.kwargs["config"]
+    assert lan.device_id == saved.device_id and lan.connection_mode == "lan"
+    assert (
+        lan.stream_key == saved.stream_key and lan.auth_code == saved.auth_code
     )
+    assert (lan.channel, lan.stream) == (3, 1)
     assert config.connection_mode == "cloud"
     camera.serve_rtsp.assert_called_once_with(port=8554)
     stream.wait.assert_called_once_with()

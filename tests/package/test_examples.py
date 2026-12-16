@@ -55,7 +55,7 @@ class ExampleModuleTests:
         root = Path(__file__).resolve().parents[2]
         blocks = re.findall(
             r"```python\n(.*?)\n```",
-            (root / "docs/api.md").read_text(encoding="utf-8"),
+            (root / "docs/audio.md").read_text(encoding="utf-8"),
             re.DOTALL,
         )
         source = next(
@@ -69,10 +69,11 @@ class ExampleModuleTests:
         if failure is not None:
             with pytest.raises(type(failure)):
                 exec(
-                    compile(source, "docs/api.md", "exec"), {"camera": camera}
+                    compile(source, "docs/audio.md", "exec"),
+                    {"camera": camera},
                 )
         else:
-            exec(compile(source, "docs/api.md", "exec"), {"camera": camera})
+            exec(compile(source, "docs/audio.md", "exec"), {"camera": camera})
             session.wait.assert_called_once_with()
         camera.serve_rtsp.assert_called_once_with(port=8554)
         session.start_talk.assert_called_once_with()
@@ -109,10 +110,7 @@ class ExampleModuleTests:
             else:
                 module.main()
 
-        camera_cls.assert_called_once_with(
-            config=sentinel.config,
-            tls_verify=False,
-        )
+        camera_cls.assert_called_once_with(config=sentinel.config)
         load.assert_called_once_with()
         configure.assert_called_once_with(replace_existing=True)
         camera.serve_rtsp.assert_called_once_with(port=8554, audio=True)

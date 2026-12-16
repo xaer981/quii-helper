@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from quii_helper.protocols.quii.url import build_quii_live_path
@@ -8,7 +8,7 @@ from quii_helper.protocols.tcp import settings
 @dataclass(frozen=True)
 class QuiiCredentialCandidate:
     username: str
-    password: str
+    password: str = field(repr=False)
     label: str
 
 

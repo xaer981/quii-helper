@@ -1,4 +1,4 @@
-"""Stable public API for QUII camera helpers.
+"""Public API for QUII camera helpers, including experimental features.
 
 Internal protocol, preview, media, and diagnostic modules remain importable
 through their direct module paths, but they are intentionally not re-exported

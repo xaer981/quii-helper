@@ -40,9 +40,9 @@ class ServiceEntry:
     server_type: str
     query_result: int
     region_id: int
-    url: str
-    uri: str = ""
-    param: str = ""
+    url: str = field(repr=False)
+    uri: str = field(default="", repr=False)
+    param: str = field(default="", repr=False)
 
 
 @dataclass
@@ -133,21 +133,20 @@ class AutonomousConfig:
         mqtt_will_message: Optional MQTT last-will message.
         log_peer_diagnostics: Whether to log peer selection diagnostics.
         rbudp_debug: Whether to enable verbose RBUDP debug logging.
-        tls_verify: Whether cloud/device HTTPS certificate verification is
-            enabled. Set to `False` only for vendor endpoints with non-public
-            or hostname-mismatched certificates.
+        tls_verify: Verify cloud/device HTTPS certificates and the cloud/P2P
+            MQTT broker hostname. MQTT always checks the CA chain.
     """
 
     device_id: str = ""
-    cloud_account: str = ""
+    cloud_account: str = field(default="", repr=False)
     cloud_password: str = field(default="", repr=False)
     device_host: str = ""
     auth_code: str = field(default="", repr=False)
     channel: int = 1
     stream: int = 2
     connect_mode: int = -1
-    service_url: str = ""
-    auth_url: str = ""
+    service_url: str = field(default="", repr=False)
+    auth_url: str = field(default="", repr=False)
     oem: str = ""
     live_play_payload: str = "path"
     live_inner: bool = False
@@ -159,8 +158,8 @@ class AutonomousConfig:
     client_type: int = 0
     client_id: str = ""
     force_trans: int = 0
-    ust_address: str = ""
-    ust_test_address: str = ""
+    ust_address: str = field(default="", repr=False)
+    ust_test_address: str = field(default="", repr=False)
     ca_path: Path = Path("ca.pem")
     cert_path: Path = Path("client.pem")
     key_path: Path = Path("client.txt")
@@ -180,10 +179,10 @@ class AutonomousConfig:
     rng_seed: int | None = None
     session_flag_server_ip: str | None = None
     session_flag_server_port: int | None = None
-    mqtt_userdata: str | None = None
-    mqtt_client_id: str | None = None
-    mqtt_will_topic: str | None = None
-    mqtt_will_message: str | None = None
+    mqtt_userdata: str | None = field(default=None, repr=False)
+    mqtt_client_id: str | None = field(default=None, repr=False)
+    mqtt_will_topic: str | None = field(default=None, repr=False)
+    mqtt_will_message: str | None = field(default=None, repr=False)
     log_peer_diagnostics: bool = True
     rbudp_debug: bool = False
     tls_verify: bool = True
@@ -252,7 +251,8 @@ def load_config(
     """Load application settings explicitly; supplied env mappings are isolated.
 
     By default, read `.env` in `project_root` (the working directory) and let
-    process values take precedence. Neither source is modified. Relative
+    process values take precedence for the same variable name. Canonical
+    names are checked before legacy aliases. Neither source is modified. Relative
     `assets_dir` values are resolved against `project_root`.
     `CAMERA_STREAM` accepts named quality profiles or positive numeric ids;
     the returned `stream` always contains the resolved integer.

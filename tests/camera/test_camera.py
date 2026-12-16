@@ -375,7 +375,7 @@ class CameraLocalValidationTests:
             render_video=False,
         )
 
-        assert Path("frame") == captured["output_base"]
+        assert Path("frame").resolve() == captured["output_base"]
         assert 3.0 == captured["settings"].capture_seconds
         assert captured["render_snapshot"]
         assert not captured["render_video"]

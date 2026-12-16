@@ -24,8 +24,8 @@ class DeviceCgiResponse:
 
     command: str
     error: int
-    content: dict[str, Any]
-    raw_xml: str
+    content: dict[str, Any] = field(repr=False)
+    raw_xml: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ class DeviceTfCardInfo:
     total_sum: int | None = None
     free_sum: int | None = None
     disks: list[DeviceTfCardDiskInfo] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -191,8 +191,8 @@ class DeviceStreamKeyInfo:
     """
 
     error: int
-    key: str = ""
-    tdc: str = ""
+    key: str = field(default="", repr=False)
+    tdc: str = field(default="", repr=False)
     sync_time: str = ""
     raw: DeviceCgiResponse | None = None
 
@@ -212,7 +212,7 @@ class DeviceQrCodeInfo:
     """
 
     error: int
-    qr_code: str = ""
+    qr_code: str = field(default="", repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -282,7 +282,7 @@ class DeviceRecordSessionInfo:
     """
 
     error: int
-    session_id: str = ""
+    session_id: str = field(default="", repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -327,8 +327,8 @@ class DeviceRecordFileInfo:
     end_time: str = ""
     stream: str = ""
     file_size: int | None = None
-    url: str = ""
-    raw: dict[str, Any] = field(default_factory=dict)
+    url: str = field(default="", repr=False)
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
     picture_index: str = ""
     frame_rate: int | None = None
 
@@ -381,7 +381,7 @@ class DeviceRecordListInfo:
     """
 
     error: int
-    session_id: str = ""
+    session_id: str = field(default="", repr=False)
     records: list[DeviceRecordFileInfo] = field(default_factory=list)
     pages: list[DeviceRecordMessageInfo] = field(default_factory=list)
     completed: bool = False
@@ -693,7 +693,7 @@ class DeviceAttachmentInfo:
     smart_switches: list[DeviceAttachmentSmartSwitch] = field(
         default_factory=list
     )
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -718,7 +718,7 @@ class DeviceMotionDetectionInfo:
     enabled: bool | None = None
     sensitivity: int | None = None
     range: str = ""
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -749,7 +749,7 @@ class DeviceAlarmMotionDetectionInfo:
     row_num: int | None = None
     col_num: int | None = None
     region_data: list[str] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -768,7 +768,7 @@ class DeviceAlarmVideoLostInfo:
     error: int
     channel_id: int | None = None
     enabled: bool | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -789,7 +789,7 @@ class DeviceAlarmVideoShelterInfo:
     channel_id: int | None = None
     enabled: bool | None = None
     sensitivity: int | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -823,7 +823,7 @@ class DeviceAlarmInputInfo:
 
     error: int
     channels: list[DeviceAlarmInputChannel] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -874,7 +874,7 @@ class DeviceAlarmScheduleInfo:
     alarm_type: str = ""
     channel_id: int | None = None
     days: dict[str, DeviceAlarmScheduleDay] = field(default_factory=dict)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -891,7 +891,7 @@ class DeviceHumanTraceInfo:
 
     error: int
     enabled: bool | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -908,7 +908,7 @@ class DeviceMoveDetectionInfo:
 
     error: int
     enabled: bool | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -937,7 +937,7 @@ class DevicePtzStateInfo:
     max_x: int | None = None
     min_y: int | None = None
     max_y: int | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -967,7 +967,7 @@ class DevicePtzPresetInfo:
 
     error: int
     presets: list[DevicePtzPreset] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -988,7 +988,7 @@ class DeviceUpgradeVersionInfo:
     error: int
     version: str = ""
     release_time: str = ""
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1011,7 +1011,7 @@ class DeviceUpgradeStatusInfo:
     status: int | None = None
     version: str = ""
     time: str = ""
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1028,7 +1028,7 @@ class DeviceUpgradeProcessInfo:
 
     error: int
     process: int | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1062,7 +1062,7 @@ class DeviceFpsInfo:
 
     error: int
     channels: list[DeviceFpsChannelInfo] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1100,7 +1100,7 @@ class DeviceSmartLightInfo:
     room: int | None = None
     light_num: int | None = None
     lights: list[DeviceSmartLightItem] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1132,7 +1132,7 @@ class DeviceSoundLightInfo:
 
     error: int
     channels: list[DeviceSoundLightChannelInfo] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1249,7 +1249,7 @@ class DeviceNetworkBaseInfo:
     http_port: int | None = None
     media_port: int | None = None
     rtsp_port: int | None = None
-    rtsp_url: str = ""
+    rtsp_url: str = field(default="", repr=False)
     handset_port: int | None = None
     max_users: int | None = None
     transfer_mode: bool | None = None
@@ -1257,7 +1257,7 @@ class DeviceNetworkBaseInfo:
     ability: DeviceNetworkBaseAbility | None = None
     transfer_policy: DeviceNetworkTransferPolicy | None = None
     lan_interfaces: list[DeviceLanInfo] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1309,7 +1309,7 @@ class DeviceGeneralInfo:
     smart_tracking: bool | None = None
     preview_strategy: str = ""
     support_host_name: bool | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1359,7 +1359,7 @@ class DeviceCapabilitiesInfo:
     alarm_in: int | None = None
     video_lost: int | None = None
     video_shelter: int | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1393,7 +1393,7 @@ class DeviceVideoStreamInfo:
     quality: int | None = None
     audio_enabled: bool | None = None
     h264plus_enabled: bool | None = None
-    raw: dict[str, Any] = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)
@@ -1418,7 +1418,7 @@ class DeviceVideoChannelInfo:
     video_mode: str = ""
     protocol: str = ""
     streams: list[DeviceVideoStreamInfo] = field(default_factory=list)
-    raw: dict[str, Any] = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)
@@ -1437,7 +1437,7 @@ class DeviceVideoConfigInfo:
 
     error: int
     channels: list[DeviceVideoChannelInfo] = field(default_factory=list)
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None
 
 
@@ -1478,5 +1478,5 @@ class DeviceAllInfo:
     time_zone: str = ""
     total_sum: int | None = None
     free_sum: int | None = None
-    content: dict[str, Any] = field(default_factory=dict)
+    content: dict[str, Any] = field(default_factory=dict, repr=False)
     raw: DeviceCgiResponse | None = None

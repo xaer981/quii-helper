@@ -19,7 +19,10 @@ separate actions. None is implied by a local validation run.
 
 - Assign a **new unused version** in `pyproject.toml`. Never replace an already
   published version or move a reviewed release tag.
-- Review API compatibility, examples, tests, license metadata, and archive contents.
+- Compare public imports, signatures and documented defaults with the previous
+  release. Check saved credentials and archive JSON using synthetic fixtures.
+  Follow the [compatibility policy](docs/stability.md) for migrations.
+- Review examples, tests, license metadata, and archive contents.
 - Update CHANGELOG and current release statements across README, setup, and
   SECURITY. The README embedded in a release must describe the intended released
   version, not instruct users to install an older RC or say it is unpublished.

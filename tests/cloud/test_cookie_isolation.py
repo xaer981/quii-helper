@@ -4,7 +4,13 @@ from http.cookiejar import CookieJar
 
 import pytest
 
-from quii_helper import AutonomousConfig, Camera
+from quii_helper import (
+    AutonomousConfig,
+    Camera,
+    ConfigurationError,
+    QuiiConnectionError,
+)
+from quii_helper.cloud.authentication import auth
 from quii_helper.cloud.http import transport
 from quii_helper.cloud.services.discovery import fetch_runtime_credentials
 from tests.cloud.test_http_transport import _Response
@@ -110,6 +116,44 @@ def test_standalone_runtime_fetch_shares_its_flow_but_not_other_calls(
     assert second_login[4] is second_token[4]
     assert first_login[4] is not second_login[4]
     assert first_login[3] is None and second_login[3] is None
+
+
+@pytest.mark.parametrize(
+    "method", ["get_device_info", "fetch_stream_credentials"]
+)
+@pytest.mark.parametrize("field", ["deviceid", "device-id", "deviceId"])
+def test_other_device_token_stops_before_use(
+    monkeypatch, method, field, cloud_server
+):
+    camera = Camera(_config("first"))
+    replies = iter(
+        [
+            "<header><result>0</result><session>session</session></header>",
+            f"<header><result>0</result></header><content><{field}>other-marker</{field}></content>",
+        ]
+    )
+
+    def respond(*args, **kwargs):
+        return ET.fromstring(f"<response>{next(replies)}</response>"), ""
+
+    monkeypatch.setattr(auth, "request_userauth", respond)
+    with pytest.raises(QuiiConnectionError, match="different device") as error:
+        getattr(camera, method)()
+    assert "other-marker" not in str(error.value)
+    assert camera._runtime_credentials is None
+    assert not cloud_server
+
+
+@pytest.mark.parametrize("field", ["auth_url", "service_url"])
+@pytest.mark.parametrize("verify", [True, False])
+def test_cloud_config_rejects_http_before_login(field, verify, cloud_server):
+    config = _config("first")
+    config.tls_verify = verify
+    setattr(config, field, "http://example.invalid/private-marker")
+    with pytest.raises(ConfigurationError, match="HTTPS") as error:
+        fetch_runtime_credentials(config)
+    assert "private-marker" not in str(error.value)
+    assert not cloud_server
 
 
 def test_explicit_empty_cookie_jar_is_preserved(cloud_server):

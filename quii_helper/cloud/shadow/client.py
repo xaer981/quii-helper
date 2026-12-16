@@ -1,12 +1,13 @@
 import json
-import ssl
 import urllib.error
 import urllib.request
 from typing import Any, cast
 
+from quii_helper.cloud.http.transport import build_cloud_opener
 from quii_helper.cloud.shadow.models import CameraDeviceShadowInfo
 from quii_helper.cloud.shadow.parser import parse_device_shadow_info
 from quii_helper.support.errors import QuiiConnectionError
+from quii_helper.support.http import require_cloud_https
 
 SHADOW_FIELD_DEVICE_STATE = "Device_state"
 SHADOW_STATUS_PATH = "/openapi-tdk/device/status"
@@ -32,6 +33,7 @@ def request_device_shadow_info(
 ) -> CameraDeviceShadowInfo:
     """Request read-only device shadow status from the cloud OpenAPI service."""
 
+    require_cloud_https(base_url)
     url = f"{base_url.rstrip('/')}{SHADOW_STATUS_PATH}"
     data = json.dumps(
         build_shadow_status_payload(thing_id),
@@ -48,15 +50,9 @@ def request_device_shadow_info(
             "token": token,
         },
     )
-    context = (
-        ssl.create_default_context()
-        if verify_tls
-        else ssl._create_unverified_context()
-    )
+    opener = build_cloud_opener(verify_tls=verify_tls)
     try:
-        with urllib.request.urlopen(
-            request, timeout=timeout, context=context
-        ) as response:
+        with opener.open(request, timeout=timeout) as response:
             response_bytes = cast(bytes, response.read())
     except urllib.error.URLError as exc:
         raise QuiiConnectionError(

@@ -1,6 +1,6 @@
 # Local Archive CLI
 
-[Documentation](README.md) | [Setup](setup.md) | [Archive Python API](api.md#archive-queries)
+[Documentation](README.md) | [Setup](setup.md) | [Archive Python API](archive-api.md#archive-queries)
 
 In your virtual environment, run:
 
@@ -24,7 +24,7 @@ It does not need FFmpeg or the optional audio dependencies.
 `archive download` retrieves one picture or video over the device's native
 LAN TCP port. Choose it directly from a LAN search, or use an exported JSON
 list to skip the CGI search and prompts. Use the Python API for
-[observation of new entries](api.md#local-archive-observations).
+[observation of new entries](archive-api.md#local-archive-observations).
 
 ## Configure Once
 
@@ -56,7 +56,7 @@ overridden. Settings are not changed or copied by this command.
 Choose an interval using the **device's clock**, not the computer's timezone:
 
 ```shell
-quii-helper archive list --from "2026-11-27 00:00:00" --to "2026-11-27 23:59:59" --type video --output records.json
+quii-helper archive list --from "2026-11-27 00:00:00" --to "2026-11-27 23:59:59" --type video --output data/records.json
 ```
 
 Replace the dates with your interval. Bounds must use
@@ -111,13 +111,15 @@ repeating the CGI search or writing a JSON list. Prompts and status go to stderr
 
 ### From A Script
 
-Export a complete list with `archive list --output records.json`. Then use the
+Export a complete list with `archive list --output data/records.json`. Then use the
 row number in that exact file. For example, if row 2 is a video:
 
 ```shell
-quii-helper archive download --from-list records.json --index 2 --output media/clip.mp4
+quii-helper archive download --from-list data/records.json --index 2 --output data/clip.mp4
 ```
 
+Keep the list and media private. This checkout ignores `data/`; in your own
+project add it to `.gitignore` or use a directory outside the repository.
 Use a new `.jpg` or `.jpeg` output for a picture, or `.mp4` for a video.
 Use a list you exported yourself. Its host and any nonempty device ID must
 match the current configuration. Row numbers are not device IDs; if a record
@@ -138,7 +140,7 @@ creates no output.
 
 The CLI uses the default protocol. Firmware requiring `pipelined`
 (e.g. some Intelbras models) still needs the
-[Python API with explicit file-channel credentials](api.md#archive-downloads-and-metadata).
+[Python API with explicit file-channel credentials](archive-api.md#archive-downloads-and-metadata).
 Real-device support depends on the firmware; see [device coverage](../COMPATIBILITY.md).
 
 ## Filters And Transport
@@ -196,6 +198,9 @@ filesystem must support hard links; there is no unsafe overwrite fallback.
 On POSIX the file is owner-only; on Windows check the parent directory's ACL.
 Use a private application directory, not a shared writable directory.
 
+An invalid or missing XML status on any archive page fails the search
+instead of saving a partial or apparently empty list.
+
 Exit codes: `0` complete result, `1` configuration/query/transfer/output failure,
 `2` invalid arguments, `130` interrupted. If writing stdout fails after a file
 was saved, that file can already exist; check it before retrying with a new path.
@@ -207,5 +212,5 @@ recording settings. This command does not enable recording or recover missing
 files. `manual` can mean a call-triggered recording **or** a manual recording;
 it is not a reliable call notification by itself. Entry availability can be
 delayed until recording ends. See
-[archive limitations](api.md#local-archive-observations) and
+[archive limitations](archive-api.md#local-archive-observations) and
 [device coverage](../COMPATIBILITY.md).

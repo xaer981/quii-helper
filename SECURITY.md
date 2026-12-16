@@ -6,7 +6,8 @@
 
 Security fixes are shipped in the latest release, without separate backports.
 The API remains pre-`1.0`, with experimental features and compatibility limits
-documented explicitly. See the [Changelog](CHANGELOG.md).
+documented explicitly. See [API stability](docs/stability.md) and the
+[Changelog](CHANGELOG.md).
 
 ## Sensitive Material
 
@@ -30,9 +31,16 @@ a scanner and rotate affected credentials after an exposure.
 - LAN-only is the default: no cloud login, automatic
   key renewal or P2P fallback. Bootstrap is a separate explicit cloud operation.
   This policy does not block the camera's own WAN traffic or establish a key TTL.
-- TLS verification is enabled by default in the library and examples. An
-  explicit bypass weakens authenticity; the current `quii_helper.main` entry
-  point contains such an override. See [TLS guidance](docs/setup.md#cloud-region-and-auth-url).
+- Cloud HTTP endpoints require HTTPS and do not follow redirects. Disabling
+  certificate verification does not enable plain HTTP for cloud requests.
+  Local CGI has its own scheme selection; prefer HTTPS when available.
+- HTTPS certificate verification and cloud/P2P MQTT hostname verification
+  are enabled by default, including in `quii_helper.main`. Opting out weakens
+  authenticity. See [TLS guidance](docs/setup.md#cloud-region-and-auth-url).
+- DEBUG logging masks known XML/JSON credential fields and suppresses
+  unparseable bodies. Model representations omit sensitive fields, but
+  raw attributes and serialized objects still contain the original values.
+  Treat all diagnostics as private until reviewed.
 - Door commands have physical effects. An acknowledged command is not proof
   of movement; a timeout may leave an unknown outcome. Do not retry blindly.
 - Experimental LAN talk is an active operation that reserves audio resources

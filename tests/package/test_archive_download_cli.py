@@ -327,6 +327,8 @@ def test_racing_output_is_not_replaced_and_temp_is_removed(
 
 
 def test_help_and_documented_command(exported, monkeypatch, capsys):
+    Path("data").mkdir()
+    exported.rename("data/records.json")
     doc = Path(__file__).resolve().parents[2] / "docs" / "archive-cli.md"
     command = next(
         line
@@ -336,6 +338,7 @@ def test_help_and_documented_command(exported, monkeypatch, capsys):
     )
     with patch.object(Camera, "download_record", return_value=b"mp4"):
         assert cli.main(shlex.split(command)[1:]) == 0
+    assert Path("data/clip.mp4").read_bytes() == b"mp4"
     monkeypatch.setattr(
         cli.SettingsLoader, "load", Mock(side_effect=AssertionError)
     )

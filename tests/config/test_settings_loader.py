@@ -58,6 +58,16 @@ class SettingsLoaderTests:
     ) -> None:
         assert load_config(env=env).stream == expected
 
+    def test_primary_channel_precedes_process_alias(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        (tmp_path / ".env").write_text("CAMERA_CHANNEL=2\n", encoding="utf-8")
+        monkeypatch.delenv("CAMERA_CHANNEL", raising=False)
+        monkeypatch.setenv("VIDEO_PANEL", "1")
+        assert load_config(project_root=tmp_path).channel == 2
+        monkeypatch.setenv("CAMERA_CHANNEL", "3")
+        assert load_config(project_root=tmp_path).channel == 3
+
     def test_named_stream_file_process_and_camera_precedence(
         self, tmp_path, monkeypatch
     ) -> None:

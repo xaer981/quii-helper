@@ -24,8 +24,8 @@ class DeviceJsonCgiResponse:
 
     command: str
     error: int
-    content: dict[str, Any]
-    raw: dict[str, Any]
+    content: dict[str, Any] = field(repr=False)
+    raw: dict[str, Any] = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -72,7 +72,7 @@ class DeviceAudioSessionInfo:
     """
 
     error: int
-    session: str = ""
+    session: str = field(default="", repr=False)
     file_id: str = ""
     raw: DeviceJsonCgiResponse | None = None
 
@@ -380,7 +380,7 @@ class DeviceThirdPartyPushInfo:
     """
 
     error: int
-    account: str = ""
+    account: str = field(default="", repr=False)
     area_code: str = ""
     push_enabled: bool | None = None
     third_party_type: int | None = None

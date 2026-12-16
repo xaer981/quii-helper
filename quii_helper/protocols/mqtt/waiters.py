@@ -37,15 +37,14 @@ class MqttBootstrapWaiter:
     def wait_for_command(
         self, command: str, timeout: float
     ) -> tuple[str, dict[str, Any]]:
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            remaining = max(0.1, deadline - time.time())
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
             try:
                 topic, payload = self._all_messages.get(timeout=remaining)
             except queue.Empty:
                 continue
-            header = payload.get("header") or {}
-            if header.get("command") == command:
+            header = payload.get("header")
+            if isinstance(header, dict) and header.get("command") == command:
                 return topic, payload
         raise TimeoutError(f"timed out waiting for MQTT command={command!r}")
 
@@ -62,15 +61,18 @@ class MqttBootstrapWaiter:
         timeout: float,
         retry_interval: float,
     ) -> ParsedSubDeviceState:
-        deadline = time.time() + timeout
-        next_retry_at = 0.0
+        if retry_interval <= 0:
+            raise ValueError("retry_interval must be positive")
+        next_retry_at = time.monotonic()
+        deadline = next_retry_at + timeout
         latest: ParsedSubDeviceState | None = None
-        while time.time() < deadline:
-            now = time.time()
+        while (now := time.monotonic()) < deadline:
             if now >= next_retry_at:
                 self._publish_sub_device_state()
                 next_retry_at = now + retry_interval
-            remaining = min(max(0.1, deadline - now), retry_interval)
+            remaining = min(deadline, next_retry_at) - time.monotonic()
+            if remaining <= 0:
+                continue
             try:
                 state = self.wait_for_sub_device_state(remaining)
             except TimeoutError:
@@ -90,10 +92,9 @@ class MqttBootstrapWaiter:
     def collect_messages(
         self, duration: float
     ) -> list[tuple[str, dict[str, Any]]]:
-        deadline = time.time() + duration
+        deadline = time.monotonic() + duration
         out: list[tuple[str, dict[str, Any]]] = []
-        while time.time() < deadline:
-            remaining = max(0.05, deadline - time.time())
+        while (remaining := deadline - time.monotonic()) > 0:
             try:
                 out.append(self._all_messages.get(timeout=remaining))
             except queue.Empty:
@@ -103,20 +104,30 @@ class MqttBootstrapWaiter:
     def wait_p2pconnect_response(
         self, session_flag: str, timeout: float
     ) -> P2PConnectResponse:
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            remaining = max(0.1, deadline - time.time())
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
             try:
                 payload = self._messages.get(timeout=remaining)
             except queue.Empty:
                 continue
+            header = payload.get("header", {})
+            if not isinstance(header, dict) or header.get("command") not in (
+                None,
+                "p2pconnect",
+            ):
+                continue
             try:
                 parsed = parse_p2pconnect_response(payload)
-            except Exception:
+            except (AttributeError, TypeError, ValueError, OverflowError):
                 continue
-            if (
-                parsed.session_flag == session_flag
-                or parsed.device_id == self.config.device_id
-            ):
+            # Some replies carry only one identifier. Never let a matching
+            # device ID override a conflicting flag from an earlier attempt.
+            if parsed.device_id and parsed.device_id != self.config.device_id:
+                continue
+            if parsed.session_flag:
+                if parsed.session_flag != session_flag:
+                    continue
+                return parsed
+            if parsed.device_id:
                 return parsed
         raise TimeoutError("timed out waiting for p2pconnect response")
