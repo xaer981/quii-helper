@@ -2,8 +2,31 @@
 
 All notable changes will be documented in this file.
 
-This project follows a pre-`1.0` release model while the public API is still
-being stabilized.
+## 1.0.0 - 2026-12-17
+
+The first stable release defines the [core API](docs/stability.md#what-applications-can-rely-on)
+for `1.x`. It changes the compatibility policy, not how the library connects
+to a device.
+
+### Compatibility
+
+- The core covers the documented Python API, CLI options and exit codes,
+  configuration, and versioned credential and archive JSON. Breaking changes
+  to the core require a major release. See the [change policy](docs/stability.md#change-policy)
+  for deprecation and safety exceptions.
+- RTSP and MP4 audio are core. Standalone audio sessions, two-way talk,
+  cloud call history and the Python archive transfer API remain
+  [experimental](docs/stability.md#experimental-interfaces).
+- New offline checks compare Python signatures, defaults, model fields,
+  exception bases, CLI options and saved files with the 0.10.0 release.
+
+### Upgrade Notes
+
+- No application code or configuration changes are required when upgrading
+  from 0.10.0. Keep your saved credentials and archive lists. The upgrade
+  does not require a new cloud login.
+- If you use experimental interfaces, pin a tested version and review the
+  [upgrade checklist](docs/stability.md#upgrade-checklist) before updating.
 
 ## 0.10.0 - 2026-12-16
 

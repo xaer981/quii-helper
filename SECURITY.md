@@ -5,9 +5,9 @@
 ## Supported Versions
 
 Security fixes are shipped in the latest release, without separate backports.
-The API remains pre-`1.0`, with experimental features and compatibility limits
-documented explicitly. See [API stability](docs/stability.md) and the
-[Changelog](CHANGELOG.md).
+Security and data-loss fixes may reject previously accepted unsafe input,
+including on the stable core API. See the [change policy](docs/stability.md#change-policy)
+and the [Changelog](CHANGELOG.md) for exceptions and required actions.
 
 ## Sensitive Material
 

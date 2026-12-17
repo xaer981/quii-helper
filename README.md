@@ -26,8 +26,9 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
   or from a script. The API also provides archive observation, device inspection,
   LAN discovery, cloud call history and explicit door control.
 
-**Building an integration?** Live RTSP/MP4 audio and local archive listing are
-part of the core. Separate audio sessions, talk, cloud call history and the
+**Building an integration?** The [stable core](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#what-applications-can-rely-on)
+includes RTSP and MP4 audio, local archive listing, documented CLI options and
+versioned JSON files. Separate audio sessions, talk, cloud call history and the
 Python archive download API are [experimental](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#experimental-interfaces).
 
 <a id="quick-start-"></a>
@@ -277,7 +278,7 @@ Physical computer duplex quality and Vimar audio/talk remain unverified.
 [Setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md) / [API reference](https://github.com/xaer981/quii-helper/blob/main/docs/api.md) / [Changelog](https://github.com/xaer981/quii-helper/blob/main/CHANGELOG.md) / [Security](https://github.com/xaer981/quii-helper/blob/main/SECURITY.md) / [Contributing](https://github.com/xaer981/quii-helper/blob/main/CONTRIBUTING.md)
 
 Built an integration or tried another device? [Share a report](https://github.com/xaer981/quii-helper/issues).
-The library is pre-`1.0`. See [API stability and upgrades](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md)
+See [API stability and upgrades](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md)
 before updating an integration. Device support depends on firmware.
 
 <a id="safety-and-limitations-"></a>

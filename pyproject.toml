@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quii-helper"
-version = "0.10.0"
+version = "1.0.0"
 description = "Python toolkit for QUII/Qualvision cameras: LAN media, RTSP, two-way audio, archive downloads, device inspection, and explicit door control."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,6 +12,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 keywords = ["quii", "qualvision", "vhome", "veye-pro", "allo-plus", "rtsp", "video-intercom"]
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
