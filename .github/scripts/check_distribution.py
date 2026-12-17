@@ -79,6 +79,12 @@ def check_distributions(directory: Path, tag: str = "") -> str:
         "docs/README.md",
         "examples/snapshot.py",
         "tests/package/test_public_api.py",
+        "tests/package/public_api.py",
+        "tests/package/test_api_compatibility.py",
+        "tests/package/test_archive_download_cli.py",
+        "tests/package/compat/0.10.0/python.json",
+        "tests/package/compat/0.10.0/credentials.json",
+        "tests/package/compat/0.10.0/archive.json",
         ".github/scripts/check_distribution.py",
     }
     if not all(root + name in source for name in required):

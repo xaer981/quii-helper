@@ -388,10 +388,9 @@ def _default_status(message: str) -> None:
 class Camera:
     """User-facing camera client.
 
-    `Camera` is the stable entrypoint for application code. It resolves
-    supplied LAN credentials by default, opens the preview session, receives media
-    packets, and exposes high-level operations for snapshots, recordings,
-    RTSP streaming, device inspection, and explicit door-opening commands.
+    Constructing a camera does not connect to a device. LAN is the default;
+    cloud operations require explicit cloud mode. Methods marked experimental
+    may change in a minor release. See docs/stability.md for the API boundary.
 
     Configuration:
         Values can be supplied through an `AutonomousConfig` instance, through
@@ -692,7 +691,7 @@ class Camera:
         start_time: str = "",
         end_time: str = "",
     ) -> CameraCallEventPage:
-        """Read one page of incoming calls from the cloud UserAlarm journal.
+        """Experimental: read one page of incoming calls from cloud UserAlarm.
 
         Also available as ``get_cloud_call_events()``. Both names perform the
         same cloud operation; neither is a LAN event subscription.
@@ -2994,7 +2993,7 @@ class Camera:
         max_bytes: int = 16 * 1024 * 1024,
         protocol: str = "default",
     ) -> bytes:
-        """Download an archived picture (JPEG) or video (MP4) over LAN TCP.
+        """Experimental: download an archived JPEG or MP4 over LAN TCP.
 
         Requires `connection_mode="lan"`, an explicit device IP/native port,
         and an already saved stream key/auth pair. Does not open a preview,
@@ -3005,7 +3004,7 @@ class Camera:
         The native filename selects the file and channel. Initial Seek uses
         `entry.start_time` when supplied, otherwise the filename start time;
         both are device-local calendar values without timezone conversion.
-        Experimental; H.264 + G.711 video downloads verified on Tantos/Pi.
+        H.264 + G.711 video downloads were verified on Tantos/Pi.
         Archived JPEG downloads are community verified on Intelbras Allo wT7
         IDS94B1W with ``protocol="pipelined"``. Other model/protocol combinations
         remain unverified; see COMPATIBILITY.md for per-device scope.
@@ -3704,7 +3703,7 @@ class Camera:
     def talk(
         self, *, channel: int | None = None, full_duplex: bool = False
     ) -> CameraTalkSession:
-        """Open an experimental active LAN talk session with saved credentials.
+        """Experimental: open an active LAN talk session with saved credentials.
 
         Args:
             channel: Preview panel, defaulting to this Camera's channel. Must
@@ -3749,7 +3748,7 @@ class Camera:
         duration_seconds: float | None = None,
         stop_event: Event | None = None,
     ) -> None:
-        """Talk using the computer microphone and headphones until stopped.
+        """Experimental: talk using the computer microphone and headphones.
 
         Args:
             channel: Preview panel, defaulting to this Camera's channel.
@@ -3785,15 +3784,14 @@ class Camera:
         )
 
     def listen_audio(self) -> CameraAudioStream:
-        """Open a receive-only LAN stream of encoded camera audio frames.
+        """Experimental: open a receive-only LAN stream of encoded audio frames.
 
         Requires the same saved key/auth pair as LAN video. Each call opens
         its own ordinary preview session; video is received and discarded.
         No cloud fallback, talk session, microphone, speaker or file is used.
         RTSP audio requires a separate `serve_rtsp(audio=True)` call; do not
         open both methods just to obtain A/V. MP4 capture includes supported audio.
-        Audio is not
-        implied by successful video playback; use `recv_frame(timeout=...)`.
+        Successful video does not imply audio; use `recv_frame(timeout=...)`.
 
         Returns:
             Opened handle with `recv_frame()` and `close()`. Prefer
@@ -3825,8 +3823,8 @@ class Camera:
         packet producer. Call `close()` when the stream is no longer needed, or
         use the returned object as a context manager.
         The default LAN source uses only the supplied IP/auth code/stream key.
-        The LAN handle also offers explicit start_talk()/stop_talk() with PC
-        audio from the same preview; serving RTSP alone never activates it.
+        The LAN handle also offers experimental start_talk()/stop_talk()
+        with PC audio. Serving RTSP alone never activates these features.
 
         Example:
             ```python

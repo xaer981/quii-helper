@@ -17,7 +17,7 @@ Already have the JSON? [Watch locally](setup.md#later-runs-load-and-view-locally
 | Your goal | Guide |
 | --- | --- |
 | Configure an existing application | [Environment settings](setup.md#environment-settings) and [library configuration](api.md#library-configuration). |
-| Upgrade an integration | [API stability, experimental features and upgrade checklist](stability.md). |
+| Build or upgrade an integration | [Core API](stability.md#what-applications-can-rely-on), [experimental interfaces](stability.md#experimental-interfaces) and [upgrade checklist](stability.md#upgrade-checklist). |
 | Check LAN settings without connecting | [Offline `doctor` command](setup.md#offline-lan-check). |
 | Capture an image or video | [Capture methods](api.md#capture-methods). |
 | Get a key for LAN media | [Cloud setup and bootstrap](setup.md#first-run-fetch-and-save). Skip this step if you already have a saved key/auth pair. |

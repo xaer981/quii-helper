@@ -1,6 +1,11 @@
+import argparse
 import importlib
+from unittest.mock import patch
+
+import pytest
 
 import quii_helper
+from quii_helper import cli
 
 ROOT_PUBLIC_API = [
     "AssetMissingError",
@@ -228,86 +233,58 @@ class PublicApiTests:
         for name in ROOT_INTERNAL_NAMES:
             assert not hasattr(quii_helper, name)
 
-    def test_camera_high_level_methods_exist(self) -> None:
-        camera_cls = quii_helper.Camera
-        for method_name in (
-            "capture",
-            "snapshot",
-            "save_video",
-            "record",
-            "serve_rtsp",
-            "discover_lan_devices",
-            "get_device_info",
-            "fetch_stream_credentials",
-            "listen_audio",
-            "talk",
-            "converse",
-            "get_call_events",
-            "get_device_shadow_info",
-            "get_iot_command_support",
-            "get_alarm_channel_info",
-            "get_alarm_input_info",
-            "get_alarm_motion_detection_info",
-            "get_alarm_motion_detection_schedule",
-            "get_alarm_video_lost_schedule",
-            "get_alarm_video_shelter_schedule",
-            "get_alarm_input_schedule",
-            "get_alarm_detail_info",
-            "get_alarm_status_info",
-            "get_alarm_video_lost_info",
-            "get_alarm_video_shelter_info",
-            "get_device_attachment_info",
-            "get_motion_detection_info",
-            "get_human_trace_info",
-            "get_move_detection_info",
-            "get_fps_info",
-            "get_json_fps_mode_info",
-            "get_audio_volume_info",
-            "get_audio_session_info",
-            "get_hardware_info",
-            "get_light_info",
-            "get_babysitter_state_info",
-            "get_pir_config_info",
-            "get_third_party_push_info",
-            "get_smart_switch_info",
-            "get_lock_status_info",
-            "open_door",
-            "get_floodlight_switch_info",
-            "get_floodlight_schedule_info",
-            "get_city_coordinate_info",
-            "get_voice_message_info",
-            "get_ptz_state",
-            "get_ptz_presets",
-            "get_smart_light_info",
-            "get_sound_light_info",
-            "get_device_profile",
-            "get_device_all_info",
-            "get_product_info",
-            "get_storage_info",
-            "get_tf_card_info",
-            "get_time_info",
-            "get_stream_key_info",
-            "get_qr_code_info",
-            "get_record_alarm_info",
-            "get_record_config_info",
-            "list_record_files",
-            "get_record_message_info",
-            "get_record_session_info",
-            "download_record",
-            "get_wifi_list",
-            "get_screen_flip_info",
-            "get_video_switch_info",
-            "get_time_title_info",
-            "get_network_info",
-            "get_network_base_info",
-            "get_network_interfaces",
-            "get_system_general_info",
-            "get_system_capabilities",
-            "get_upgrade_version_info",
-            "get_upgrade_status_info",
-            "get_upgrade_process_info",
-            "get_video_config",
-            "get_video_channels",
-            "get_stream_profiles",
-        ):
-            assert callable(getattr(camera_cls, method_name, None))
+
+ARCHIVE_OPTIONS = (
+    "--credentials --output --date --from --to --channel --type --occur-type "
+    "--stream --max-pages --scheme --cgi-port"
+)
+
+
+def _registered_options(command):
+    """Capture the selected parser before dispatch, without parsing help text."""
+    with (
+        patch.object(
+            argparse.ArgumentParser, "print_help", autospec=True
+        ) as show,
+        pytest.raises(SystemExit) as result,
+    ):
+        cli.main([*command.split(), "--help"])
+    assert result.value.code == 0
+    show.assert_called_once()
+    parser = show.call_args.args[0]
+    return set(parser._option_string_actions)
+
+
+@pytest.mark.parametrize(
+    "command,options",
+    [
+        ("bootstrap", "--output --overwrite"),
+        ("doctor", "--credentials"),
+        ("rtsp", "--credentials --port --reconnect"),
+        ("archive list", ARCHIVE_OPTIONS + " --json"),
+        (
+            "archive download",
+            ARCHIVE_OPTIONS + " --from-list --index --timeout --max-bytes",
+        ),
+    ],
+)
+def test_released_cli_options(command, options, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert set(options.split()) <= _registered_options(command)
+
+
+def test_option_mentioned_in_help_is_not_registered(monkeypatch, tmp_path):
+    from quii_helper.cli import archive_download
+
+    def renamed(parser):
+        parser.add_argument("--date", help="Instead of --from/--to")
+        parser.add_argument("--until", dest="end")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        archive_download, "add_archive_search_options", renamed
+    )
+    options = _registered_options("archive download")
+    assert "--until" in options
+    assert "--to" not in options
+    assert "--to" in _registered_options("archive list")

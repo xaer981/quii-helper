@@ -212,13 +212,14 @@ key acquisition and cloud/P2P preview require `connection_mode="cloud"`.
 | Operation | Inputs and prerequisites |
 | --- | --- |
 | LAN snapshot, MP4, RTSP (default) | Reachable `CAMERA_DEVICE_HOST`, TCP port `CAMERA_STREAM_PORT` (default `34567`), saved key/auth pair from JSON or `STREAM_KEY` / `AUTH_CODE`, and channel/stream. JPEG/MP4 also needs FFmpeg. |
+| Experimental LAN `listen_audio()` | Same LAN IP/port/key/auth pair. Opens a separate receive-only preview; no local audio devices or FFmpeg. For sound in VLC, use `serve_rtsp(audio=True)` instead. |
 | Experimental LAN `talk()` | Same local IP/port/key/auth pair and preview panel/stream. Opens preview first, waits for audio, then opens generic talk 65535. Both require supported G.711; no assets, cloud or FFmpeg. Outgoing PCM must be 8000 Hz mono signed PCM16 LE. This is an active operation. |
-| Computer conversation | LAN preview settings plus the optional `audio` extra, a microphone, headphones and OS audio permissions. Use `session.start_talk()` / `stop_talk()` on the handle from `serve_rtsp()` to share preview and keep video running after talk stops. No cloud or FFmpeg. See [computer conversation](audio.md#computer-conversation-experimental). |
-| Experimental archive downloads | Same LAN IP/port/key/auth pair plus an entry from local archive queries. JPEG needs no FFmpeg; H.264 MP4 export requires FFmpeg and a writable private `data_dir`. No live preview or cloud access. |
+| Experimental computer conversation | LAN preview settings plus the optional `audio` extra, a microphone, headphones and OS audio permissions. Use `session.start_talk()` / `stop_talk()` on the handle from `serve_rtsp()` to share preview and keep video running after talk stops. No cloud or FFmpeg. See [computer conversation](audio.md#computer-conversation-experimental). |
+| Archive downloads (experimental Python API) | Same LAN IP/port/key/auth pair plus an entry from local archive queries. JPEG needs no FFmpeg; H.264 MP4 export requires FFmpeg and a writable private `data_dir`. No live preview or cloud access. |
 | Explicit cloud stream-key bootstrap | Cloud account, device id, app/region settings and auth URL. Shared validation also requires the service URL, but no discovery, P2P assets, FFmpeg or device connection is used. |
 | Cloud/P2P snapshot, MP4, RTSP | Explicit cloud mode, cloud/app settings, device id, native assets, and a working preview connection. JPEG/MP4 also needs FFmpeg. |
 | `get_device_info()` | Explicit cloud mode, cloud account/device and app settings. It does not start a media session or discover the LAN host. |
-| `get_cloud_call_events()` / `get_call_events()` | Identical cloud history method; explicit cloud mode, cloud/app settings and service-discovery TLS assets; no LAN host or FFmpeg. |
+| `get_cloud_call_events()` / `get_call_events()` | Same experimental cloud history method; explicit cloud mode, cloud/app settings and service-discovery TLS assets; no LAN host or FFmpeg. |
 | `watch_archive_events()` | LAN CGI host and local auth code; no cloud, stream key, native crypto asset or FFmpeg. Archive coverage depends on device saving settings and storage. |
 | Local CGI inspection | Reachable `CAMERA_DEVICE_HOST` and `AUTH_CODE`; no implicit cloud login, APK assets, or FFmpeg. |
 | `open_door()` with an explicit password mode | Local CGI settings and `UNLOCK_PASSWORD`; no cloud lookup, APK assets, or FFmpeg. |
@@ -571,7 +572,8 @@ a **real opening command** and must never be used as a read-only smoke test.
 
 ## Cloud Call History
 
-`get_cloud_call_events()` reads the vendor cloud journal.
+`get_cloud_call_events()` reads the vendor cloud journal through an
+[experimental API](stability.md#experimental-interfaces).
 `get_call_events()` remains the same method for backward compatibility.
 Neither reads local events.
 

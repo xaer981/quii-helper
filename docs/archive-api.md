@@ -37,7 +37,7 @@ the [archive CLI](archive-cli.md). Interactive archive playback/seek is not expo
 | `list_record_files(start_time=..., end_time=..., max_pages=32)` | `CameraDeviceRecordListInfo` | Collect archive entries overlapping an inclusive device-local interval, up to a page cap. |
 | `watch_archive_events(start_time=..., end_time=...)` | `Iterator[CameraArchiveEvent]` | Poll local archive metadata, suppressing the baseline and duplicates. Not confirmed calls. |
 | `get_record_alarm_info(timestamp=...)` | `CameraDeviceRecordAlarmInfo` | Read archive entries associated with an alarm timestamp. |
-| `download_record(entry, timeout=30.0, max_bytes=16777216, protocol="default")` | `bytes` | Download an archived JPEG or H.264 MP4 over LAN TCP, without live preview. |
+| `download_record(entry, timeout=30.0, max_bytes=16777216, protocol="default")` | `bytes` | Experimental: download an archived JPEG or H.264 MP4 over LAN TCP, without live preview. |
 
 Time/session arguments shown as `...` are **required strings**. The search
 methods and `get_record_alarm_info()` also accept `channel_id=1`,
@@ -228,6 +228,10 @@ and auth code, not a JSON file. See
 [Tantos observations](../COMPATIBILITY.md#tantos-archive-observations).
 
 ## Archive Downloads And Metadata
+
+Listing and observing archive entries are core operations. The
+[experimental](stability.md#experimental-interfaces) Python transfer API
+covers both `protocol="default"` and `protocol="pipelined"`.
 
 Entries preserve `picture_index` (`idx`, including zero/leading zeros),
 `frame_rate` (`idf`), and `stream` (`ids=1/2` maps to `main/sub` if no explicit

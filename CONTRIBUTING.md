@@ -77,7 +77,13 @@ standard library already handles. Do not use door-opening commands as tests.
 - Public contracts are discovered from package exports, their public methods/
   properties and library-defined return types. Tests check docstrings, all
   `Camera` argument descriptions and fully resolved nested annotations.
-  No manual object allowlist needs updating for a new export or session.
+  Update the root export list in `test_public_api.py` for intentional additions.
+- Classify new interfaces using the [stability policy](docs/stability.md).
+  Start experimental class, method or property docstrings with `Experimental:`
+  and list them in [Experimental Interfaces](docs/stability.md#experimental-interfaces).
+  For `Camera` methods, also start the purpose in the reference table with
+  `Experimental:`. Tests check both names of an alias. Do not refresh the
+  [release baseline](RELEASE_CHECKLIST.md#compatibility-baseline) to hide a change.
 - Prefer concrete types for library-owned objects and structured statistics.
   Keep `Any` for genuinely open vendor payloads, not to silence a known shape.
   Consumer typing tests require mypy; the runtime package does not depend on it.

@@ -172,13 +172,13 @@ class CameraRtspStream:
 
     @property
     def talk_active(self) -> bool:
-        """Whether explicitly started computer audio is active on this preview."""
+        """Experimental: whether computer audio is active on this preview."""
         with self._lifecycle_lock:
             return self._talk is not None and self._talk.active
 
     @property
     def talk_error(self) -> BaseException | None:
-        """Last isolated talk failure; preview errors are reported by wait()."""
+        """Experimental: last talk failure; preview errors come from wait()."""
         with self._lifecycle_lock:
             return self._talk_error
 
@@ -188,7 +188,7 @@ class CameraRtspStream:
         input_device: str | None = None,
         output_device: str | None = None,
     ) -> CameraConversationSession:
-        """Start PC microphone/playback using this LAN preview's audio frames.
+        """Experimental: start PC microphone/playback on this LAN preview.
 
         No second preview is opened. Only generic talk 65535 is added; the
         existing producer/parser remains the sole reader of video and sound.
@@ -242,7 +242,7 @@ class CameraRtspStream:
         return handle._start()
 
     def stop_talk(self) -> None:
-        """Stop only local audio and talk; idempotent, preview/RTSP stays active."""
+        """Experimental: stop talk and local audio only; safe to repeat."""
         with self._lifecycle_lock:
             handle = self._talk
         if handle is not None:

@@ -6,7 +6,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class CameraAudioFrame:
-    """One complete encoded E3 audio frame, not necessarily PCM.
+    """Experimental: one complete encoded E3 audio frame, not necessarily PCM.
 
     Attributes:
         data: Audio payload without the 20-byte CPacket header.
