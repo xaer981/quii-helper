@@ -19,8 +19,10 @@ separate actions. None is implied by a local validation run.
 
 - Assign a **new unused version** in `pyproject.toml`. Never replace an already
   published version or move a reviewed release tag.
-- Compare public imports, signatures and documented defaults with the previous
-  release. Check saved credentials and archive JSON using synthetic fixtures.
+- Review changes since the previous release, including behavior, types,
+  configuration and new interfaces not yet in the [compatibility tests](#compatibility-baseline).
+  Check additions and promotions against the [experimental list](docs/stability.md#experimental-interfaces);
+  the baseline checks both core and experimental interfaces.
   Follow the [compatibility policy](docs/stability.md) for migrations.
 - Review examples, tests, license metadata, and archive contents.
 - Update CHANGELOG and current release statements across README, setup, and
@@ -35,6 +37,35 @@ separate actions. None is implied by a local validation run.
 - Confirm `LICENSE` matches the SPDX metadata and that users provide their own
   authorized assets. Do not redistribute vendor material in a release.
 - Commit the reviewed candidate and stop editing it before running the gate.
+
+## Compatibility Baseline
+
+The regular pytest suite compares the candidate with the reviewed
+[`0.10.0` fixtures](tests/package/compat/0.10.0/). It runs against source and
+both installed distributions. To run just the interface checks offline:
+
+```shell
+python -m pytest -q tests/package -k "test_api_compatibility or test_public_api or test_documentation or _cli"
+```
+
+- Python: check exports, call signatures, defaults, member kinds, model fields
+  and exception bases. Positional indexes are significant; keyword-only order
+  is not. New optional arguments are allowed. Review annotations and semantics
+  separately; these tests cannot prove behavioral compatibility.
+- CLI: check the options registered for each command, not mentions in help
+  text. Command tests exercise the documented exit codes (`0`, `1`, `2`, `130`).
+- Files: read the old synthetic credentials and archive JSON, select both a
+  picture and a video with a mocked transfer, and compare new JSON output
+  with the released schema. Ignore formatting and object key order, but
+  preserve value types and array order. Use only synthetic fixtures.
+
+Do not regenerate the baseline from the candidate to clear a failure.
+Review intentional changes, including experimental ones, against the change
+policy first. To inspect a new reference, install its verified release wheel
+and pytest in a clean environment. From **outside** the checkout, run
+`python -I -c "import sys, runpy; sys.path.append('PATH_TO_CHECKOUT'); runpy.run_module('tests.package.test_api_compatibility', run_name='__main__')"`.
+This prints the Python contract; it does not overwrite fixtures. Keep old
+reader fixtures when adding a new saved-file version.
 
 ## Unified Release Gate
 

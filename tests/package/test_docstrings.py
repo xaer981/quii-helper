@@ -17,55 +17,8 @@ from typing import (
 import pytest
 
 import quii_helper
-
-
-def _public_objects(exports):
-    pending = list(exports)
-    result = {}
-    seen = set()
-    while pending:
-        name, obj = pending.pop()
-        if id(obj) in seen or not (
-            inspect.isclass(obj) or inspect.isfunction(obj)
-        ):
-            continue
-        seen.add(id(obj))
-        result[name] = obj
-        if inspect.isclass(obj):
-            members = {}
-            for base in reversed(obj.__mro__):
-                members.update(vars(base))
-            for member_name, member in members.items():
-                if member_name.startswith("_"):
-                    continue
-                if isinstance(member, (classmethod, staticmethod)):
-                    member = member.__func__
-                elif isinstance(member, property):
-                    member = member.fget
-                if inspect.isfunction(member):
-                    pending.append((f"{name}.{member_name}", member))
-            if name == "Camera":
-                pending.append(("Camera.__init__", obj.__init__))
-        else:
-            try:
-                returns = [get_type_hints(obj).get("return")]
-            except Exception as exc:
-                raise AssertionError(f"{name}: invalid annotations") from exc
-            while returns:
-                value = returns.pop()
-                if get_origin(value) is Literal:
-                    continue
-                arguments = get_args(value)
-                returns.extend(
-                    arguments[:1]
-                    if get_origin(value) is Annotated
-                    else arguments
-                )
-                if inspect.isclass(value) and value.__module__.startswith(
-                    "quii_helper."
-                ):
-                    pending.append((value.__qualname__, value))
-    return result
+from tests.package.public_api import public_objects as _public_objects
+from tests.package.public_api import root_exports as _exports
 
 
 def _missing_docstrings(objects):
@@ -100,10 +53,6 @@ def _missing_field_docs(objects):
             if not field.startswith("_")
         )
     return sorted(missing)
-
-
-def _exports():
-    return [(name, getattr(quii_helper, name)) for name in quii_helper.__all__]
 
 
 def _unresolved_types(annotation):

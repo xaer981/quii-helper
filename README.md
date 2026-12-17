@@ -26,6 +26,10 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
   or from a script. The API also provides archive observation, device inspection,
   LAN discovery, cloud call history and explicit door control.
 
+**Building an integration?** Live RTSP/MP4 audio and local archive listing are
+part of the core. Separate audio sessions, talk, cloud call history and the
+Python archive download API are [experimental](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#experimental-interfaces).
+
 <a id="quick-start-"></a>
 
 ## Get Started

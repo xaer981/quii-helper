@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class CameraCallEvent:
-    """One cloud journal entry of native event type 19 (incoming call).
+    """Experimental: cloud journal entry of native event type 19 (incoming call).
 
     Attributes:
         record_id: Journal row id, useful for deduplication across queries.
@@ -46,7 +46,7 @@ class CameraCallEvent:
 
 @dataclass(frozen=True)
 class CameraCallEventPage:
-    """One read-only cloud history page, not a real-time subscription.
+    """Experimental: read-only cloud history page, not a live subscription.
 
     Attributes:
         events: Incoming calls for the requested camera, in server order.

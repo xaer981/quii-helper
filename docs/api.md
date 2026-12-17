@@ -4,8 +4,9 @@
 
 `Camera` is the public entry point. The API is synchronous; importing the
 package or constructing a camera does not connect to a device.
-See [API stability](stability.md) for the public import surface, experimental
-features and compatibility policy.
+Import from `quii_helper`. The [core API](stability.md#what-applications-can-rely-on)
+includes the methods below except those marked
+[experimental](stability.md#experimental-interfaces).
 
 **Jump to:** [Configure a camera](#library-configuration) |
 [Load a saved key](#stream-key-bootstrap-and-persistence) |
@@ -400,7 +401,7 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.stats` | Current RTSP/H.264 counters and `talk_active`. |
 | `session.wait(timeout=None)` | Wait for completion; re-raise producer failure; remain responsive to `Ctrl+C`. A timeout alone does not close the stream. |
 | `session.close()` | Request cancellation and release the listener; also called by the context manager. |
-| `session.start_talk()` / `session.stop_talk()` | Explicit PC conversation on the same LAN preview; see [computer conversation](audio.md#computer-conversation-experimental). Preview alone never opens audio devices. |
+| `session.start_talk()` / `session.stop_talk()` | Experimental PC conversation on the same LAN preview, including `session.talk_active` and `session.talk_error`. See [computer conversation](audio.md#computer-conversation-experimental). Preview alone never opens audio devices. |
 
 `session.stats` remains an ordinary dictionary, with typed keys for IDE/static
 checking. `rtsp_clients` counts currently registered clients, including those
@@ -474,8 +475,8 @@ They do not open a preview or send opening commands.
 | `get_device_info()` | `CameraDeviceInfo` | Login, device-token metadata, and best-effort device-list enrichment. |
 | `get_device_shadow_info()` | `CameraDeviceShadowInfo` | Cloud shadow/device state where supported. |
 | `get_iot_command_support()` | `CameraIotCommandSupportInfo` | Command-support metadata, not command execution. |
-| `get_call_events(...)` | `CameraCallEventPage` | Experimental incoming-call journal history. |
-| `get_cloud_call_events(...)` | `CameraCallEventPage` | Explicit cloud name for the same operation as `get_call_events()`. |
+| `get_call_events(...)` | `CameraCallEventPage` | Experimental: read incoming-call journal history. |
+| `get_cloud_call_events(...)` | `CameraCallEventPage` | Experimental: explicit cloud name for the same operation as `get_call_events()`. |
 | `fetch_stream_credentials()` | `CameraStreamCredentials` | Fresh cloud login + device-token query; return a minimal key/auth pair for explicit LAN playback. |
 
 Sparse fields in `CameraDeviceInfo` do not necessarily mean parsing failed.
@@ -806,8 +807,8 @@ device-clock window. Archive additions are not confirmed calls.
 
 ### Archive Downloads And Metadata
 
-[Download a recording](archive-api.md#archive-downloads-and-metadata) from
-the local device with its saved key/auth pair.
+Use the experimental [Python download API](archive-api.md#archive-downloads-and-metadata)
+to retrieve a recording from the local device with its saved key/auth pair.
 
 ## Door Control
 
@@ -896,9 +897,10 @@ Exceptions and firmware rejection are different outcomes:
 or argument error is normalized into it. Do not hide programming errors with
 unconditional retry loops. Unlock failures require the special caution above.
 
-For numeric error interpretation, the optional helper
+For numeric error interpretation, the internal diagnostic helper
 `quii_helper.support.error_codes.describe_error_code(code, domain="device_cgi")`
-preserves vendor-layer context. Use `domain="device_unlock"` for unlock results;
+preserves vendor-layer context. Its module path is not a public API.
+Use `domain="device_unlock"` for unlock results;
 the same integer can mean different things in different layers. Unknown codes
 are retained, not converted to success. Raw responses can contain private data.
 See [Troubleshooting](setup.md#troubleshooting) for common setup failures.
@@ -911,8 +913,8 @@ from its root after installation/configuration:
 | Command | Effect |
 | --- | --- |
 | `python -m examples.discover_env_values` | Service discovery; prints candidate cloud settings. |
-| `python -m examples.call_events` | Read one history page; may create an alarm reader session. |
-| `python -m examples.watch_call_events` | Poll the first cloud history page every five seconds for up to three minutes; baseline and in-memory deduplication, no door commands. |
+| `python -m examples.call_events` | Experimental: read one cloud history page; may create an alarm reader session. |
+| `python -m examples.watch_call_events` | Experimental: poll the first cloud history page every five seconds for up to three minutes; baseline and in-memory deduplication, no door commands. |
 | `python -m examples.watch_archive_events` | Reuse the saved JSON for CGI auth, ask for the monitor's current time, then poll `CAMERA_CHANNEL` every five seconds for three minutes. Requires the LAN host and device-side saving; no cloud, downloads, preview or door commands. |
 | `python -m examples.snapshot` | Capture one JPEG. |
 | `python -m examples.save_video` | Record the example's default 30-second collection window. |

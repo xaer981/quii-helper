@@ -241,7 +241,7 @@ def converse(
 
 
 class CameraConversationSession:
-    """Active computer audio returned by preview.start_talk(); owns no preview.
+    """Experimental: computer audio session from preview.start_talk().
 
     start_talk() waits for readiness and returns this handle. close() stops
     microphone/playback and talk only; the parent preview remains live.

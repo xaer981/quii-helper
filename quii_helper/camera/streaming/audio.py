@@ -13,7 +13,7 @@ from quii_helper.support.errors import QuiiConnectionError
 
 
 class CameraAudioStream:
-    """A single-reader encoded audio stream returned by `Camera.listen_audio()`.
+    """Experimental: single-reader audio stream from `Camera.listen_audio()`.
 
     Use a context manager or call `close()`. No background worker, local audio
     device, decoder, file writer or automatic reconnect is started. The caller

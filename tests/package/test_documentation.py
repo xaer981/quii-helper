@@ -34,6 +34,7 @@ from quii_helper.config.validation import (
     REQUIRED_CAMERA_APP_FIELDS,
     validate_camera_app_config,
 )
+from tests.package.public_api import public_objects, root_exports
 from tests.package.test_bootstrap_cli import CLOUD_ENV
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +45,9 @@ DOCUMENTS = sorted(
 PYTHON_BLOCK = re.compile(r"```python\s*\n(.*?)```", re.DOTALL)
 ENV_BLOCK = re.compile(r"```dotenv\s*\n(.*?)```", re.DOTALL)
 LINK = re.compile(r"(?<!!)\[[^\]\n]+\]\(([^)\s]+)\)")
-METHOD_ROW = re.compile(r"^\| `([a-z_]+\([^`]*\))` \|", re.MULTILINE)
+METHOD_ROW = re.compile(
+    r"^\| `([a-z_]+\([^`]*\))` \|.*? \| (.*)$", re.MULTILINE
+)
 
 
 class HtmlReferences(HTMLParser):
@@ -588,6 +591,26 @@ def test_archive_guide_uses_selected_channel_and_local_auth(
     )
 
 
+def test_experimental_interfaces_match_public_docstrings() -> None:
+    guide = (ROOT / "docs/stability.md").read_text(encoding="utf-8")
+    section = guide.split("## Experimental Interfaces\n", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    documented = {
+        name
+        for row in section.splitlines()
+        if row.startswith("| ")
+        for name in re.findall(r"`([\w.]+)(?:\(\))?`", row)
+    }
+    marked = {
+        name
+        for name, obj in public_objects(root_exports()).items()
+        if (inspect.getdoc(obj) or "").startswith("Experimental:")
+    }
+    assert documented
+    assert documented == marked
+
+
 def test_api_method_tables_match_camera_signatures() -> None:
     text = "\n\n".join(
         (ROOT / "docs" / name).read_text(encoding="utf-8")
@@ -599,12 +622,16 @@ def test_api_method_tables_match_camera_signatures() -> None:
         re.MULTILINE | re.DOTALL,
     )
     documented: set[str] = set()
-    for signature in METHOD_ROW.findall("\n".join(tables)):
+    for signature, purpose in METHOD_ROW.findall("\n".join(tables)):
         call = ast.parse(signature, mode="eval").body
         assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
         name = call.func.id
         method = getattr(Camera, name, None)
         assert callable(method), f"documented Camera.{name} does not exist"
+        experimental = (inspect.getdoc(method) or "").startswith(
+            "Experimental:"
+        )
+        assert purpose.startswith("Experimental:") == experimental, name
         documented.add(name)
         if (
             call.args

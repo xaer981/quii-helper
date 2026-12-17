@@ -26,6 +26,11 @@ LAN TCP port. Choose it directly from a LAN search, or use an exported JSON
 list to skip the CGI search and prompts. Use the Python API for
 [observation of new entries](archive-api.md#local-archive-observations).
 
+The [CLI contract](stability.md#what-applications-can-rely-on) covers command
+options, exit codes and versioned list JSON. The underlying Python transfer
+API is experimental. A successful listing does not prove that the device
+supports the CLI's default download protocol.
+
 ## Configure Once
 
 From your application directory, provide these `.env` settings:

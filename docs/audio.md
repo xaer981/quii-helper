@@ -2,6 +2,10 @@
 
 [Documentation](README.md) | [LAN setup](setup.md#later-runs-load-and-view-locally) | [Camera API](api.md) | [Compatibility](../COMPATIBILITY.md)
 
+For sound in VLC, use the core RTSP option below. You do **not** need a
+second preview, a microphone or the `audio` extra. The separate frame and
+conversation APIs are [experimental](stability.md#experimental-interfaces).
+
 | Goal | API | What starts |
 | --- | --- | --- |
 | Listen in VLC | [`serve_rtsp(audio=True)`](api.md#rtsp-streaming) | RTSP preview with incoming audio when available. |
@@ -21,7 +25,7 @@ resource-constrained intercom.
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
-| `listen_audio()` | `CameraAudioStream` | Open receive-only encoded audio over a separate LAN preview session. |
+| `listen_audio()` | `CameraAudioStream` | Experimental: receive encoded audio over a separate LAN preview session. |
 
 ```python
 from quii_helper import Camera, CameraStreamCredentials, load_config
@@ -73,7 +77,7 @@ or speaker. Receive-only users should keep using `listen_audio()` or RTSP.
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
-| `talk(channel=None, full_duplex=False)` | `CameraTalkSession` | Own two LAN connections: selected-panel preview for receiving audio, generic talk for sending. Saved credentials only; no cloud fallback. |
+| `talk(channel=None, full_duplex=False)` | `CameraTalkSession` | Experimental: own two LAN connections, selected-panel preview for receiving audio and generic talk for sending. Saved credentials only; no cloud fallback. |
 
 | Parameter / field | Meaning |
 | --- | --- |
@@ -219,7 +223,7 @@ API remains for application-supplied PCM without local audio devices.
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
-| `converse(channel=None, input_device=None, output_device=None, duration_seconds=None, stop_event=None)` | `None` | Blocking computer conversation until Ctrl+C, cancellation, duration or error. Both local audio and the two LAN sessions are closed on exit. |
+| `converse(channel=None, input_device=None, output_device=None, duration_seconds=None, stop_event=None)` | `None` | Experimental: blocking computer conversation until Ctrl+C, cancellation, duration or error. Both local audio and the two LAN sessions are closed on exit. |
 
 | Parameter | Meaning |
 | --- | --- |

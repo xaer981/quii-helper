@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "device": {
+    "host": "192.0.2.10",
+    "device_id": "synthetic-device"
+  },
+  "query": {
+    "start_time": "2026-11-27 00:00:00",
+    "end_time": "2026-11-27 23:59:59",
+    "channel_id": 1,
+    "file_type": "all",
+    "occur_type": "all",
+    "stream": "all"
+  },
+  "records": [
+    {
+      "record_id": "",
+      "file_name": "1_2026-11-27-12-0-0_2026-11-27-12-0-1_0_0_0_0_1_0_0",
+      "file_type": "picture",
+      "occur_type": "",
+      "channel_id": "1",
+      "start_time": "2026-11-27t12:00:00z",
+      "end_time": "",
+      "stream": "",
+      "picture_index": "12",
+      "frame_rate": null,
+      "file_size_kib": null
+    },
+    {
+      "record_id": "",
+      "file_name": "1_2026-11-27-12-0-0_2026-11-27-12-0-1_0_0_0_0_1_0_0",
+      "file_type": "video",
+      "occur_type": "",
+      "channel_id": "1",
+      "start_time": "2026-11-27t12:00:00z",
+      "end_time": "",
+      "stream": "",
+      "picture_index": "",
+      "frame_rate": 15,
+      "file_size_kib": 1024
+    }
+  ]
+}
