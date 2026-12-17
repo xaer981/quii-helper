@@ -2,9 +2,9 @@
 
 [Documentation](README.md) | [Camera API](api.md) | [Changelog](../CHANGELOG.md) | [Device compatibility](../COMPATIBILITY.md)
 
-**Still pre-1.0.** Pin deployed applications to a tested version and read the
-documentation at its Git tag. This page defines the intended boundary for
-`1.x`, not a promise that every firmware supports every operation.
+**The core API is stable throughout `1.x`.** This covers the library's
+interface, not the capabilities of every device or firmware. Pin deployed
+applications to a tested version and read the documentation at its Git tag.
 
 ## What Applications Can Rely On
 
@@ -55,10 +55,9 @@ Use that handle directly; `CameraRtspStream` is not a root import.
 
 ## Change Policy
 
-- Before 1.0, patch releases target compatible fixes. A minor release can
-  change an interface; check the changelog for migration steps before upgrading.
-- Starting with 1.0, compatible additions can arrive in minor releases.
-  Removing or renaming a stable API, requiring a new argument or changing a
+- Patch releases target compatible fixes. Minor releases can add compatible
+  features and change experimental interfaces.
+- Removing or renaming a stable API, requiring a new argument or changing a
   documented default incompatibly requires a major release. Deprecate the old
   path first, document the replacement and retain it for at least one minor
   release before removal. Use `DeprecationWarning` for deprecated Python calls.
