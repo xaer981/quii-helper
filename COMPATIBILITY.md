@@ -14,7 +14,7 @@ distinguished below.
 | --- | --- | --- | --- |
 | Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Snapshots, MP4 capture, RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Per-feature tests and limits are described below; archived JPEG remains unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
-| Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7). The reviewed integration applies its own compatibility workarounds; see the scope below. |
+| Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7). Integration release `0.7.3` pins `quii-helper==0.9.0`; see the CI results and hardware limits below. |
 | Intelbras Allo wT7, reported model `IDS94B1W` | Allo Plus | Community verified | LAN live capture, HTTPS archive listing, and complete 1280x720 archive JPEG download with `protocol="pipelined"`, [confirmed by ricfwolff on 2026-11-02](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434) using `main` commit `1d6d81d`. |
 
 Community verified means a device owner or integration author reported the
@@ -79,9 +79,13 @@ cloud/P2P asset profile described below remains unchanged.
 
 [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7)
 reports working live video, snapshots, receive audio, talk-back, door control,
-and ring detection on `IDS9478AW`. The reviewed revision
-[pins the dependency](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/1fd8dbd0e794977387e469dd397415dfca089498/custom_components/allo_wt7/manifest.json).
-Its [video bridge](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/1fd8dbd0e794977387e469dd397415dfca089498/custom_components/allo_wt7/video.py)
+and ring detection on `IDS9478AW`. The [0.7.3 release](https://github.com/fdaneluzzi/homeassistant-allo-wt7/releases/tag/v0.7.3)
+[pins `quii-helper==0.9.0`](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/v0.7.3/custom_components/allo_wt7/manifest.json).
+Dependency update [PR #25](https://github.com/fdaneluzzi/homeassistant-allo-wt7/pull/25)
+passed [HACS and Hassfest CI checks](https://github.com/fdaneluzzi/homeassistant-allo-wt7/actions/runs/48805373688)
+before merging. No physical wT7 test has been reported for this version pair.
+
+The [integration's video bridge](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/v0.7.3/custom_components/allo_wt7/video.py)
 uses `Camera.snapshot()` and `Camera.serve_rtsp()` with explicit LAN credentials.
 Cloud credentials are obtained by that integration's own client.
 
