@@ -4,6 +4,9 @@ All notable changes will be documented in this file.
 
 ## Unreleased
 
+- Take JPEG snapshots from a running RTSP preview with `session.snapshot()`
+  (file) or `session.snapshot_bytes()` (memory). Both use FFmpeg without
+  opening another camera connection.
 - Device results keep their integer `error` and now expose `success` and
   `error_info`. For nonzero codes, the immutable `DeviceErrorInfo` provides
   the code, command-specific name and message without changing result fields.

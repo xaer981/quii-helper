@@ -219,6 +219,9 @@ Normal JPEG and MP4 captures do not retain diagnostic JSONL files.
 
 ## Capture Methods
 
+These `Camera` methods open their own preview. If RTSP is already running,
+[take a JPEG from its session](#snapshots-during-rtsp) instead.
+
 | Method | Returns | Purpose |
 | --- | --- | --- |
 | `snapshot(timeout_seconds=5.0, output_path=None)` | `Path` | Save one JPEG; stop when enough decodable media is available. |
@@ -242,7 +245,7 @@ setup, when the packet-consumption loop begins. It does **not** wait for the
 first successfully decoded frame. Connection startup, pending-fragment draining,
 and FFmpeg rendering can make the call take longer than the requested window.
 
-`snapshot(timeout_seconds=...)` limits that collection window, not the complete
+`camera.snapshot(timeout_seconds=...)` limits that collection window, not the complete
 call including connection and rendering. `save_video()` disables early stopping;
 the requested duration is a collection target, not a guarantee of frame count,
 delivery quality, or an exact wall-clock return time.
@@ -399,6 +402,8 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.ready` | `True` while the listener accepts viewers and the current source has provided an H.264 IDR with SPS/PPS and, if enabled, an audio format. False during recovery. |
 | `session.playback_started` | Whether the stream has become ready at least once in the current run. Stays true during recovery; use `session.ready` to check whether viewers can connect now. |
 | `session.stats` | Current RTSP/H.264 counters and `talk_active`. |
+| `session.snapshot(output_path=None, *, timeout_seconds=5.0)` | Save a [JPEG from this preview](#snapshots-during-rtsp) and return its absolute `Path`. |
+| `session.snapshot_bytes(*, timeout_seconds=5.0)` | Return a fresh JPEG as `bytes` without writing any files. |
 | `session.wait(timeout=None)` | Wait for completion; re-raise producer failure; remain responsive to `Ctrl+C`. A timeout alone does not close the stream. |
 | `session.close()` | Request cancellation and release the listener; also called by the context manager. |
 | `session.start_talk()` / `session.stop_talk()` | Experimental PC conversation on the same LAN preview, including `session.talk_active` and `session.talk_error`. See [computer conversation](audio.md#computer-conversation-experimental). Preview alone never opens audio devices. |
@@ -434,6 +439,49 @@ The default bind is loopback only. For a trusted LAN, pass `host="0.0.0.0"`
 and connect using the server's LAN IP, not the wildcard address.
 **There is no RTSP authentication or TLS.** Use a firewall/VPN and never expose
 the port directly to the Internet.
+
+### Snapshots During RTSP
+
+Use the handle from `camera.serve_rtsp()`, not `camera.snapshot()`. This works
+with a LAN or cloud/P2P preview, with or without audio. Neither method makes
+another device connection, signs in again or needs a viewer such as VLC.
+Only JPEG conversion requires [FFmpeg](setup.md#media-prerequisites).
+
+This standalone LAN example takes **two different pictures** and keeps
+streaming until Ctrl+C. If your application already has a `session`, use only
+the snapshot calls inside its `with` block, before the blocking `session.wait()`.
+
+```python
+from quii_helper import Camera, CameraStreamCredentials, load_config
+
+saved = CameraStreamCredentials.load("data/stream_credentials.json")
+camera = Camera(config=saved.lan_config(load_config()), status=print)
+
+try:
+    with camera.serve_rtsp(port=8554) as session:
+        jpeg = session.snapshot_bytes(timeout_seconds=10)
+        path = session.snapshot("data/visitor.jpg", timeout_seconds=10)
+        print(f"First JPEG: {len(jpeg)} bytes. Second JPEG: {path}")
+        session.wait()
+except KeyboardInterrupt:
+    pass
+```
+
+If you need the **same image** in memory and on disk, call `snapshot_bytes()`
+once and write those bytes yourself. For `session.snapshot()`, omit the path
+for a unique timestamped JPEG in `data_dir`. An explicit `.jpg` path (or a
+name without an extension) can replace an existing file. Do not pass symlinks.
+
+- The timeout covers waiting for the next H.264 keyframe and rendering it,
+  not writing the file. Increase it for cameras with infrequent keyframes.
+  A timeout raises `CameraCaptureError`; FFmpeg failures raise its subclass
+  `MediaRenderError`. Neither stops the stream.
+- Closing or losing the preview interrupts a pending frame wait with
+  `QuiiConnectionError`. During LAN recovery, wait for `session.ready`
+  before retrying. No frame from the previous connection is reused.
+- Request one snapshot at a time. Calling either method from the preview
+  producer or while another call is waiting for a frame or converting it
+  raises `RuntimeError`.
 
 ## Logging
 

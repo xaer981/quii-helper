@@ -3626,6 +3626,8 @@ class Camera:
         """Capture one JPEG snapshot.
 
         Uses supplied LAN credentials by default, without cloud fallback.
+        This opens a new preview. If RTSP is running, use the returned
+        session's `snapshot()` or `snapshot_bytes()` to reuse its preview.
 
         Args:
             timeout_seconds: Maximum time to wait for a decodable frame.
@@ -3823,6 +3825,8 @@ class Camera:
         packet producer. Call `close()` when the stream is no longer needed, or
         use the returned object as a context manager.
         The default LAN source uses only the supplied IP/auth code/stream key.
+        Use `handle.snapshot()` or `handle.snapshot_bytes()` for JPEGs
+        from the same preview. Only JPEG rendering needs FFmpeg.
         The LAN handle also offers experimental start_talk()/stop_talk()
         with PC audio. Serving RTSP alone never activates these features.
 

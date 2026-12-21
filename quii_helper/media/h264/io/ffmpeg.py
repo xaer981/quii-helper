@@ -16,6 +16,47 @@ from quii_helper.media.h264.io.ffmpeg_state import (
     raw_h264_input_args,
     snapshot_input_args,
 )
+from quii_helper.support.errors import MediaRenderError
+
+
+def render_h264_jpeg(keyframe: bytes, *, timeout: float) -> bytes:
+    """Decode one self-contained Annex B frame over pipes, without files."""
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-xerror",
+                "-f",
+                "h264",
+                "-i",
+                "pipe:0",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "mjpeg",
+                "-f",
+                "image2pipe",
+                "pipe:1",
+            ],
+            input=keyframe,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=True,
+        )
+    except FileNotFoundError as exc:
+        raise MediaRenderError("Snapshots require FFmpeg on PATH") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise MediaRenderError("FFmpeg snapshot timed out") from exc
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise MediaRenderError("FFmpeg could not render a snapshot") from exc
+    jpeg = result.stdout
+    if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
+        raise MediaRenderError("FFmpeg did not return a complete JPEG")
+    return jpeg
 
 
 def _run_ffmpeg(command: list[str]) -> tuple[bool, str]:

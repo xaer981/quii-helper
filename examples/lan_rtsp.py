@@ -6,6 +6,9 @@ ids); first save `data/stream_credentials.json` using
 the explicit `quii-helper bootstrap` command or Python API. No key refresh is
 attempted here. Add `reconnect=True` to `serve_rtsp()` to opt
 into LAN recovery. Reopen the same RTSP URL after recovery if needed.
+For an optional JPEG, call `stream.snapshot("visitor.jpg")` or
+`stream.snapshot_bytes()` before `stream.wait()`. This reuses the preview
+and needs FFmpeg; playback alone does not.
 """
 
 from quii_helper import Camera, CameraStreamCredentials, load_config

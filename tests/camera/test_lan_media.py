@@ -278,6 +278,20 @@ def test_rtsp_eof_stops_listener_and_wait_reports_error(tmp_path):
             assert not stream.server._running
 
 
+def _play_video(viewer, stream):
+    viewer.sendall(
+        _rtsp_request(
+            "SETUP",
+            stream.url + "/trackID=0",
+            1,
+            {"Transport": "RTP/AVP/TCP;unicast;interleaved=0-1"},
+        )
+    )
+    assert b"200 OK" in _recv_until(viewer, b"\r\n\r\n")
+    viewer.sendall(_rtsp_request("PLAY", stream.url, 2))
+    assert b"200 OK" in _recv_until(viewer, b"\r\n\r\n")
+
+
 def test_lan_tcp_to_rtsp_client_receives_rtp(tmp_path):
     release = threading.Event()
     with local_camera([media(_cpacket(ANNEXB))], before_media=release) as (
@@ -289,19 +303,7 @@ def test_lan_tcp_to_rtsp_client_receives_rtp(tmp_path):
                 with socket.create_connection(
                     ("127.0.0.1", stream.server.port), timeout=2
                 ) as viewer:
-                    viewer.sendall(
-                        _rtsp_request(
-                            "SETUP",
-                            stream.url + "/trackID=0",
-                            1,
-                            {
-                                "Transport": "RTP/AVP/TCP;unicast;interleaved=0-1"
-                            },
-                        )
-                    )
-                    assert b"200 OK" in _recv_until(viewer, b"\r\n\r\n")
-                    viewer.sendall(_rtsp_request("PLAY", stream.url, 2))
-                    assert b"200 OK" in _recv_until(viewer, b"\r\n\r\n")
+                    _play_video(viewer, stream)
                     release.set()
                     header = _read_exact(viewer, 4)
                     assert header[:2] == b"$\x00"
@@ -380,6 +382,65 @@ def encoded_frame():
         capture_output=True,
         timeout=10,
     ).stdout
+
+
+def when_snapshot_requested(stream, callback, monkeypatch):
+    register = stream.server.snapshot_request
+
+    @contextmanager
+    def request():
+        with register() as pending:
+            callback()
+            yield pending
+
+    monkeypatch.setattr(stream.server, "snapshot_request", request)
+
+
+@pytest.mark.parametrize("audio", [False, True])
+def test_rtsp_snapshot_uses_the_same_lan_preview_as_viewer(
+    tmp_path, encoded_frame, audio, monkeypatch
+):
+    release = threading.Event()
+    video = _cpacket(
+        encoded_frame, frame_stamp=0x6AA12345, width=64, height=48
+    )
+    packets = [media(video)]
+    if audio:
+        packets.insert(0, media(audio_cpacket()))
+    with local_camera(packets, before_media=release) as (port, closed):
+        camera = camera_for(port, tmp_path)
+        connect = Mock(wraps=camera.connector.create_lan_session)
+        monkeypatch.setattr(camera.connector, "create_lan_session", connect)
+        with camera.serve_rtsp(port=0, audio=audio) as stream:
+            when_snapshot_requested(stream, release.set, monkeypatch)
+            with socket.create_connection(
+                ("127.0.0.1", stream.server.port), timeout=2
+            ) as viewer:
+                _play_video(viewer, stream)
+                jpeg = stream.snapshot_bytes()
+                assert _read_exact(viewer, 2) == b"$\x00"
+                assert stream.ready and stream.server.client_count == 1
+                assert not closed.is_set()
+                connect.assert_called_once_with()
+        assert closed.wait(2)
+    assert not list(tmp_path.iterdir())
+    probe = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name,width,height",
+            "-of",
+            "csv=p=0",
+            "pipe:0",
+        ],
+        input=jpeg,
+        capture_output=True,
+        check=True,
+        timeout=10,
+    )
+    assert probe.stdout.strip() == b"mjpeg,64,48"
 
 
 def test_automatic_raw_capture_keeps_timestamp_without_reservation(tmp_path):

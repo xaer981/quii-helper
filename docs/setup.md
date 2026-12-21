@@ -423,8 +423,11 @@ except KeyboardInterrupt:
 Open the printed URL in VLC on the same machine after `RTSP stream ready`.
 Use `Ctrl+C` to stop. This phase never contacts cloud, even if cloud settings
 remain in `.env`. Missing files, invalid keys and connection errors fail without
-renewal or fallback. Use `camera.snapshot()` or `camera.save_video(15)` instead
-for JPEG/MP4; these also need [FFmpeg](#media-prerequisites).
+renewal or fallback. For a JPEG from this preview, call
+[`session.snapshot()` or `session.snapshot_bytes()`](api.md#snapshots-during-rtsp)
+before `session.wait()`. Standalone `camera.snapshot()` and
+`camera.save_video(15)` open a separate preview. JPEG and MP4 rendering
+require [FFmpeg](#media-prerequisites).
 
 If you already have the raw pair, you can set `AUTH_CODE` / `STREAM_KEY` in
 `.env` and use `Camera(config=load_config())` without a JSON file. Keep
@@ -698,9 +701,9 @@ Check from the same environment that runs your application:
 ffmpeg -version
 ```
 
-Neither pip nor QUII Helper installs FFmpeg. RTSP, raw H.264, metadata queries,
-and door control do not need it. Rendering failures report the failure and
-retained raw H.264 path rather than claiming a missing JPEG/MP4 was saved.
+Neither pip nor QUII Helper installs FFmpeg. RTSP playback, raw H.264, metadata
+queries and door control do not need it. Standalone capture can retain raw
+H.264 after a rendering failure. RTSP snapshots use pipes, not raw files.
 
 ## Cloud Region And Auth URL
 

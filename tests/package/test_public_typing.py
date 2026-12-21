@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 IMPORTS = """
+from pathlib import Path
+
 from quii_helper.camera.streaming import CameraRtspStream
 from quii_helper.config import AutonomousConfig
 """
@@ -19,6 +21,8 @@ from quii_helper.config import AutonomousConfig
         (
             """
 def inspect_session(session: CameraRtspStream) -> tuple[int, bool, AutonomousConfig]:
+    path: Path = session.snapshot("visitor.jpg")
+    jpeg: bytes = session.snapshot_bytes(timeout_seconds=10)
     frames: int = session.stats['h264']['frames']
     buffered: int = session.stats['h264']['cframe_pack']['trailing_partial_bytes']
     active: bool = session.stats['talk_active']

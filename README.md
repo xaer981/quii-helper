@@ -18,7 +18,8 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
 
 ## One Camera, Several Possibilities
 
-- **Watch and capture:** RTSP for VLC, JPEG snapshots and MP4 recording.
+- **Watch and capture:** stream to VLC, take JPEG snapshots from the same
+  preview or record MP4 separately.
   RTSP audio is opt-in; MP4 includes audio when the stream supplies supported G.711.
 - **Listen and talk:** receive audio or start a two-way conversation on the
   same preview with the [Python API](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#computer-conversation-experimental).
@@ -189,9 +190,15 @@ closes the session on Ctrl+C, and `wait()` propagates background failures.
 For a trusted LAN, the Python API can explicitly bind
 `host="0.0.0.0"` and connect to the server's LAN IP, not `0.0.0.0`.
 
-For JPEG/MP4, install FFmpeg and use `camera.snapshot()` or
-`camera.save_video(duration_seconds=15)`. Both return a `pathlib.Path`;
-default outputs go to `./data/`. The 15 seconds are a
+**Need a JPEG while streaming?** Inside the `with` block, before `session.wait()`,
+use `session.snapshot("visitor.jpg")` or `session.snapshot_bytes()`.
+Both [reuse the active preview](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#snapshots-during-rtsp)
+without opening a second camera connection.
+
+For standalone captures, `camera.snapshot()` and
+`camera.save_video(duration_seconds=15)` open their own preview and return a
+`pathlib.Path`. JPEG and MP4 require FFmpeg; default outputs go to `./data/`.
+The 15 seconds are a
 [collection window](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#timing):
 if frames arrive slowly, the MP4 can be shorter.
 

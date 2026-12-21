@@ -3,13 +3,20 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import CancelledError
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypedDict
 
 from quii_helper.camera.connection.session import CameraConnector
+from quii_helper.camera.outputs.paths import (
+    validate_output_path,
+    write_snapshot,
+)
 from quii_helper.camera.streaming.conversation import CameraConversationSession
 from quii_helper.camera.streaming.talk import CameraTalkSession
+from quii_helper.media.h264.io.ffmpeg import render_h264_jpeg
 from quii_helper.models.packets import DecodedQuiiMessage
 from quii_helper.preview.outputs.manager.artifacts import (
     PreviewArtifactManager,
@@ -25,7 +32,11 @@ from quii_helper.protocols.tcp.live.session import (
 )
 from quii_helper.streaming.h264.live import H264LiveAssembler, H264LiveStats
 from quii_helper.streaming.rtsp import RtspH264Server
-from quii_helper.support.errors import ConfigurationError, QuiiConnectionError
+from quii_helper.support.errors import (
+    CameraCaptureError,
+    ConfigurationError,
+    QuiiConnectionError,
+)
 
 STREAM_PACKET_BATCH_SECONDS = 1.0
 STREAM_PACKET_TIMEOUT_SECONDS = 1.0
@@ -169,6 +180,87 @@ class CameraRtspStream:
             "h264": self.assembler.stats,
             "talk_active": self.talk_active,
         }
+
+    def snapshot_bytes(self, *, timeout_seconds: float = 5.0) -> bytes:
+        """Return a fresh JPEG from this preview without opening a connection.
+
+        No RTSP viewer or audio is required. FFmpeg runs in the caller.
+
+        Args:
+            timeout_seconds: Positive time budget in seconds for waiting
+                for the next H.264 keyframe and converting it to JPEG.
+
+        Returns:
+            JPEG bytes without writing any files.
+
+        Raises:
+            ValueError: Invalid timeout.
+            QuiiConnectionError: Preview stopped or is reconnecting while waiting.
+            CameraCaptureError: The keyframe wait exhausted the time budget.
+            MediaRenderError: FFmpeg was unavailable, failed or timed out.
+            RuntimeError: Called from the producer or while another snapshot
+                is waiting for a frame or rendering it.
+        """
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not 0 < timeout_seconds <= threading.TIMEOUT_MAX
+        ):
+            raise ValueError("timeout_seconds must be finite and positive")
+        if threading.current_thread() is self._thread:
+            raise RuntimeError("snapshot cannot block the preview producer")
+        if self._stop_event.is_set():
+            raise QuiiConnectionError("snapshot requires an active preview")
+
+        deadline = time.monotonic() + timeout_seconds
+        with self.server.snapshot_request() as request:
+            try:
+                frame = request.result(timeout=deadline - time.monotonic())
+            except CancelledError as exc:
+                raise QuiiConnectionError(
+                    "Preview interrupted while waiting for a snapshot"
+                ) from exc
+            except FutureTimeoutError as exc:
+                raise CameraCaptureError(
+                    "Snapshot timed out waiting for a keyframe"
+                ) from exc
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise CameraCaptureError("Snapshot timed out before rendering")
+            return render_h264_jpeg(frame, timeout=remaining)
+
+    def snapshot(
+        self,
+        output_path: str | Path | None = None,
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> Path:
+        """Save a fresh JPEG using `snapshot_bytes()` on this preview.
+
+        Capture and rendering errors propagate as documented by `snapshot_bytes()`.
+
+        Args:
+            output_path: A `.jpg` path or suffixless base. An explicit target
+                can be replaced. Omit for a timestamped file in `data_dir`.
+            timeout_seconds: Seconds for frame selection and conversion,
+                excluding file I/O.
+
+        Returns:
+            Absolute path to the saved JPEG.
+
+        Raises:
+            ValueError: Invalid suffix, symlink target or invalid timeout.
+            OSError: The file could not be written.
+        """
+        if output_path is not None:
+            output_path = Path(output_path).expanduser()
+            if not output_path.suffix:
+                output_path = output_path.with_suffix(".jpg")
+            if output_path.is_symlink():
+                raise ValueError("output_path must not be a symlink")
+        target = validate_output_path(output_path, ".jpg")
+        jpeg = self.snapshot_bytes(timeout_seconds=timeout_seconds)
+        return write_snapshot(jpeg, target, self.data_dir)
 
     @property
     def talk_active(self) -> bool:
