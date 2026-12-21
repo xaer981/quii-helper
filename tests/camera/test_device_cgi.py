@@ -1644,6 +1644,12 @@ class CameraDeviceCgiTests:
         assert ("get.wifi.list",) == profile.unsupported_commands
         assert ("get.system.ability",) == profile.failed_commands
         assert profile.status_by_command["get.wifi.list"].unsupported
+        assert profile.status_by_command["get.product.info"].success
+        wifi = profile.status_by_command["get.wifi.list"]
+        assert not wifi.success and not wifi.ok
+        assert wifi.error_info == profile.wifi.error_info
+        assert wifi.error_info is not None
+        assert wifi.error_info.name == "CGI_FAIL"
 
     def test_device_profile_exposes_media_and_network_helpers(self) -> None:
         profile = _profile(

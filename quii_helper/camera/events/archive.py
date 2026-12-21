@@ -88,9 +88,11 @@ def _observe(
             raise QuiiConnectionError(
                 "could not read local archive; watcher stopped"
             ) from exc
-        if result.error != 0:
+        error = result.error_info
+        if error is not None:
             raise QuiiConnectionError(
-                f"archive query failed: error={result.error}; watcher stopped"
+                f"archive query failed: error={error.code}; watcher stopped. "
+                f"{error.name}: {error.message}"
             )
         if not result.completed:
             raise QuiiConnectionError(

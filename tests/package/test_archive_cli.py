@@ -209,8 +209,33 @@ def test_either_search_failure_never_emits_or_saves_partial_success(
     assert cli.main(ARGS + ["--json", "--output", "lists/records.json"]) == 1
     captured = capsys.readouterr()
     assert not captured.out and "synthetic-private" not in captured.err
+    if status == "error":
+        assert (
+            "Device error [-8] CGI_ERROR_ACCOUNT_INACTIVE: Account is inactive."
+            in captured.err
+        )
+        assert "incomplete" not in captured.err
+    else:
+        assert "Device error [" not in captured.err
+        if status == "incomplete":
+            assert "incomplete" in captured.err
     assert not Path("lists").exists()
     assert read.call_count == position + 1
+
+
+def test_unknown_device_error_keeps_code_without_sdk_guess(read, capsys):
+    read.return_value = CameraDeviceRecordListInfo(
+        error=1012, session_id="private-marker"
+    )
+    assert cli.main(ARGS + ["--json"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert (
+        "Device error [1012] UNKNOWN_DEVICE_ERROR: Unknown device error."
+        in err
+    )
+    assert "private-marker" not in err
+    assert "ALARM_RESULT_SESSION_ERROR" not in err
 
 
 def test_export_whitelists_metadata_and_does_not_serialize_secrets_raw_or_url(

@@ -1,9 +1,11 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from quii_helper.support.device_result import DeviceResult
+
 
 @dataclass(frozen=True)
-class CameraIotCommandSupportInfo:
+class CameraIotCommandSupportInfo(DeviceResult):
     """IoT/RRPC command support reported by the cloud control service.
 
     Attributes:
@@ -31,3 +33,8 @@ class CameraIotCommandSupportInfo:
     supports_alarm_config_read: bool
     supports_alarm_config_write: bool
     raw: dict[str, Any] = field(repr=False)
+
+    @property
+    def success(self) -> bool:
+        """Whether both the cloud result and inner device status are zero."""
+        return self.result == 0 and super().success

@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 
+from quii_helper import DeviceErrorInfo
 from quii_helper.cloud.iot import (
     COMMAND_GET_ALARM_CONFIG,
     COMMAND_GET_FLOODLIGHT_SWITCH,
@@ -91,6 +92,27 @@ class IotCommandSupportTests:
         assert info.supports_floodlight_write
         assert info.supports_alarm_config_read
         assert not info.supports_alarm_config_write
+        assert info.success
+        assert info.error_info is None
+
+    def test_device_status_does_not_guess_cgi_codes_or_echo_cloud_text(self):
+        info = parse_iot_command_support(
+            {
+                "result": 0,
+                "message": "private-marker",
+                "payload": {"error": -4},
+            }
+        )
+        assert not info.success and info.error == -4
+        assert info.error_info == DeviceErrorInfo(
+            -4, "UNKNOWN_DEVICE_ERROR", "Unknown device error."
+        )
+        assert info.message == "private-marker"
+        outer_failure = parse_iot_command_support(
+            {"result": 1, "payload": {"error": 0}}
+        )
+        assert not outer_failure.success
+        assert outer_failure.error_info is None
 
     def test_parse_command_support_accepts_direct_payload(self) -> None:
         info = parse_iot_command_support(

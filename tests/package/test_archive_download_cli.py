@@ -639,6 +639,29 @@ def test_interactive_download_reaches_real_api_with_scripted_transport(
     assert "Save as" not in capsys.readouterr().err
 
 
+def test_rejected_search_reports_device_error_without_prompt(
+    monkeypatch, capsys
+):
+    _terminal(monkeypatch, "")
+    with (
+        patch.object(
+            Camera,
+            "list_record_files",
+            return_value=CameraDeviceRecordListInfo(error=-4),
+        ),
+        patch.object(Camera, "download_record") as fetch,
+    ):
+        assert cli.main(INTERACTIVE) == 1
+    fetch.assert_not_called()
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert (
+        "Device error [-4] CGI_ERROR_PASSWORD: Device password is incorrect."
+        in err
+    )
+    assert "Choose a record" not in err
+
+
 @pytest.mark.parametrize("completed", [True, False])
 def test_empty_or_incomplete_search_never_prompts(
     monkeypatch, capsys, completed

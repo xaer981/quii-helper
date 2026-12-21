@@ -34,7 +34,7 @@ def combine_archive_searches(
 ) -> DeviceRecordListInfo:
     """Combine complete video/picture searches; retain per-search diagnostics."""
     completed = set(searches) == {"video", "picture"} and all(
-        result.error == 0 and result.completed for result in searches.values()
+        result.success for result in searches.values()
     )
     records: dict[tuple[str, ...], DeviceRecordFileInfo] = {}
     if completed:

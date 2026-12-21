@@ -132,6 +132,7 @@ from quii_helper.config import (
 )
 from quii_helper.network import LanDeviceCandidate
 from quii_helper.preview.pipeline.config import PreviewCaptureSettings
+from quii_helper.support.device_result import DeviceErrorInfo
 from quii_helper.support.errors import (
     AssetMissingError,
     AudioDeviceError,
@@ -264,6 +265,7 @@ __all__ = [
     "CameraDeviceVoiceMessageInfo",
     "CameraDeviceWifiListInfo",
     "ConfigurationError",
+    "DeviceErrorInfo",
     "LanDeviceCandidate",
     "MediaRenderError",
     "PreviewCaptureSettings",

@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from quii_helper import DeviceErrorInfo
 from quii_helper.device.control import CameraDoorOpenResult, request_open_door
 from quii_helper.device.http.xml import build_request_xml
 from quii_helper.device.security.auth import device_supports_sha256_password
@@ -82,6 +83,8 @@ def test_request_matches_native_device_unlock_xml(opener: MagicMock) -> None:
     assert root.findtext("./header/username") == "adminapp2"
     assert root.findtext("./header/security") == "username"
     assert result == CameraDoorOpenResult(error=0, channel=2, lock_number=1)
+    assert result.success
+    assert result.error_info is None
     assert result.accepted
     assert "accepted" in result.message
 
@@ -301,8 +304,22 @@ def test_device_rejection_uses_unlock_error_meanings(
 
     assert result.error == code
     assert not result.accepted
+    assert not result.success
     assert description in result.message
     opener.open.assert_called_once()
+
+
+def test_unlock_properties_do_not_fall_back_to_cgi_or_change_message():
+    busy = CameraDoorOpenResult(-4, 1, 1)
+    assert busy.error_info == DeviceErrorInfo(
+        -4, "FAIL_DEVICE_BUSY", "Device is busy."
+    )
+    assert "sdk_equivalent=-10029" in busy.message
+    unknown = CameraDoorOpenResult(-8, 1, 1)
+    assert unknown.error_info == DeviceErrorInfo(
+        -8, "UNKNOWN_DEVICE_ERROR", "Unknown device error."
+    )
+    assert unknown.message == "unknown vendor error code"
 
 
 @pytest.mark.parametrize("mode", ["plain", "sha256"])

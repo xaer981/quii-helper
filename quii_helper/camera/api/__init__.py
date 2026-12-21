@@ -2811,10 +2811,10 @@ class Camera:
             )
             if file_type != "all":
                 return filter_archive_interval(result, start, end)
-            if result.error == 0 and result.completed:
+            if result.success:
                 result = filter_archive_interval(result, start, end)
             searches[native_type] = result
-            if result.error != 0 or not result.completed:
+            if not result.success:
                 break
         return combine_archive_searches(searches)
 
