@@ -89,6 +89,8 @@ Use that handle directly; `CameraRtspStream` is not a root import.
 | A saved key/auth pair | Keep the JSON. If `DEVICE_ID` is set, it must match the file. Verify `CAMERA_DEVICE_HOST` separately: an ID match cannot verify the IP. Use [`saved.lan_config(config)`](api.md#stream-key-bootstrap-and-persistence) in Python. |
 | Cloud login or discovery | Supply [final HTTPS URLs](setup.md#cloud-region-and-auth-url). A redirect, certificate error or rejected login is not a reason to clear your saved LAN credentials. |
 | JPEG or MP4 capture | Check the working directory for relative [output paths](api.md#paths-and-output). Use a new filename if you need to keep an existing JPEG or MP4. |
+| An active RTSP preview | Use the session for [snapshots](api.md#snapshots-during-rtsp) and [clips](api.md#recording-during-rtsp) to avoid a second connection. History and audio are opt-in. |
+| Device responses | Existing integer `error` checks still work. Check `result.success` for the overall outcome and [`result.error_info`](api.md#error-codes) for nonzero device codes. Neither property changes serialized dataclass fields. |
 | Archive scripts | Keep [private JSON exports](archive-cli.md#from-a-script). Use the same device and list for row selection. For the [watcher example](setup.md#local-archive-observations), verify `CAMERA_CHANNEL`: firmware may label recordings differently. |
 
 For maintainers, the [compatibility baseline](../RELEASE_CHECKLIST.md#compatibility-baseline)

@@ -59,6 +59,7 @@ without requesting a new key. For cloud or capture settings, see the
 | --- | --- |
 | First time, no key yet | [Get a key through cloud](https://github.com/xaer981/quii-helper#get-your-first-key). You need your app account, device ID and app-specific settings. |
 | Already have a saved key/auth pair | [Start a local stream](https://github.com/xaer981/quii-helper#3--start-a-local-stream). No cloud login or APK assets. |
+| Take a snapshot or record a clip | [Live capture in Python](https://github.com/xaer981/quii-helper#live-capture-in-python). Reuse an active preview or capture once. |
 | Browse or download saved files | [Archive CLI](https://github.com/xaer981/quii-helper/blob/main/docs/archive-cli.md). Listing needs local CGI auth; downloads also need the stream key. |
 | Read incoming-call history | [Cloud history setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-call-history). No camera IP or stream key is needed. |
 | Observe new archive entries | [Local archive setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#local-archive-observations). This is not a live call notification. |
@@ -190,8 +191,18 @@ closes the session on Ctrl+C, and `wait()` propagates background failures.
 For a trusted LAN, the Python API can explicitly bind
 `host="0.0.0.0"` and connect to the server's LAN IP, not `0.0.0.0`.
 
-**Already streaming?** Use the session inside the `with` block, before
-`session.wait()`. This avoids opening a second camera connection.
+</details>
+
+RTSP has **no authentication or TLS**: never expose the port publicly.
+LAN playback never logs in to cloud or renews the saved key. If the key stops
+working, check connectivity and settings before repeating bootstrap.
+
+## Live Capture In Python
+
+**Already streaming in Python?** Use the `session` from `camera.serve_rtsp()`
+inside the `with` block, before `session.wait()`. Call `session.wait_ready()`
+to wait for playable media. You can take a JPEG during a recording without
+opening a second camera connection. For a one-off capture, use `camera` instead.
 
 | Output | Active preview | Standalone (opens a preview) |
 | --- | --- | --- |
@@ -199,17 +210,15 @@ For a trusted LAN, the Python API can explicitly bind
 | JPEG bytes | `session.snapshot_bytes()` | `camera.snapshot_bytes()` |
 | MP4 file | `session.save_video(15)` | `camera.save_video(15)` |
 
-JPEG and MP4 require FFmpeg. Files default to `./data/`. The 15 seconds are a
-[collection window](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#timing), not a guaranteed playback length.
-For [clips with pre-event video](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#recording-during-rtsp),
-start RTSP with `buffer_seconds=10` and call `session.save_video(15, prebuffer_seconds=10)`.
-Session clips include audio only if you enabled `audio=True` and the preview supplies it.
+**Want the seconds before an event?** Start the preview with `buffer_seconds=10`.
+Once it has been running, call `session.save_video(15, prebuffer_seconds=10)`
+at the trigger. This requests up to 10 seconds before the trigger and 15 after.
+The [clip starts on a keyframe](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#recording-during-rtsp),
+so playback can be shorter.
 
-</details>
-
-RTSP has **no authentication or TLS**: never expose the port publicly.
-LAN playback never logs in to cloud or renews the saved key. If the key stops
-working, check connectivity and settings before repeating bootstrap.
+JPEG and MP4 require FFmpeg. Files default to `./data/`. To include supported
+audio in a session clip, enable `audio=True` on `serve_rtsp()`. Standalone
+`camera.save_video()` includes supported audio automatically.
 
 ## Choose The Source
 
@@ -265,9 +274,9 @@ and [archive downloads from Python](https://github.com/xaer981/quii-helper/blob/
 
 ## Tested In The Real World
 
-- **Tantos Marilyn Wi-Fi s / vHome 2.2:** tested LAN media, audio/talk,
-  archived video, cloud history and explicit door opening; Raspberry Pi
-  ARM64 playback and file-backed speech/reply were also checked.
+- **Tantos Marilyn Wi-Fi s / vHome 2.2:** verified [simultaneous RTSP, JPEG and MP4 with sound](https://github.com/xaer981/quii-helper/blob/main/COMPATIBILITY.md#tantos-recording-during-rtsp)
+  on Raspberry Pi ARM64. Also tested LAN talk, archived video, cloud history
+  and explicit door opening.
 - **Vimar K40955 / vEye Pro 1.9.4.0.2:** community-confirmed LAN RTSP;
   observed 352x288 / about 20 FPS, with unresolved audio. No blanket
   high-resolution/talk claim.
