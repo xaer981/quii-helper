@@ -9,7 +9,7 @@ class PreviewArtifactPaths:
     data_dir: Path = DATA_DIR
 
     def __post_init__(self) -> None:
-        self.data_dir = resolve_data_dir(self.data_dir)
+        self.data_dir = resolve_data_dir(self.data_dir, create=False)
 
     @property
     def direct_blob_sample_path(self) -> Path:
@@ -32,5 +32,5 @@ class PreviewArtifactPaths:
         return self.data_dir / "autonomous_fragment_tail_bins"
 
     def prepare_diagnostic_dirs(self) -> None:
-        self.wrapped_tail_dump_dir.mkdir(exist_ok=True)
-        self.fragment_tail_dump_dir.mkdir(exist_ok=True)
+        self.wrapped_tail_dump_dir.mkdir(parents=True, exist_ok=True)
+        self.fragment_tail_dump_dir.mkdir(parents=True, exist_ok=True)

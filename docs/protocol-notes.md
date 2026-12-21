@@ -89,8 +89,8 @@ not a native protocol constant. Partial headers/bodies survive read timeouts;
 invalid packets, rejected play, SHA failures and EOF close the session.
 One receive timeout covers header and body together, preserving partial bytes.
 LAN recording collects at most 256 MiB of combined video/audio payload and
-fails explicitly on overflow; this is not a process RSS limit. RTSP retains only bounded assembler
-state/history and the server's bounded per-viewer queues, not a recording buffer.
+fails explicitly on overflow; this is not a process RSS limit. By default RTSP
+keeps bounded assembler state and viewer queues, not a rolling recording.
 Existing video rendering/retiming remains unchanged. MP4 rendering additionally
 collects supported G.711 from the same retained CFrame sequence and encodes AAC.
 The first native audio/video timestamp pair provides the offset; subsequent
@@ -303,6 +303,12 @@ An [RTSP snapshot](api.md#snapshots-during-rtsp) takes the next IDR slices
 and current SPS/PPS before RTP delivery. The caller passes this single frame
 to FFmpeg over pipes. No GOP cache, second preview, RTSP loopback client or
 extra camera command is needed. A source reset cancels pending frame waits.
+
+[RTSP clips](api.md#recording-during-rtsp) reuse compressed access units and,
+when enabled, G.711 frames before RTP delivery. The optional time-based history
+holds at most 64 MiB / 16,384 frames. Each clip holds at most 256 MiB / 65,536
+frames, sharing immutable payloads with history. Collection never spans a
+source reset. File I/O and muxing run on the caller, outside the publisher lock.
 
 RTSP DESCRIBE supplies `Content-Base` with a trailing slash and the request's
 authority, not the server's loopback fallback. SETUP matches canonical root,

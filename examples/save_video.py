@@ -3,6 +3,7 @@
 CAMERA_STREAM accepts "high", "low", or numeric ids; quality is not overridden.
 Available G.711 sound is included as AAC automatically. Missing/unsupported
 audio leaves a video-only MP4; no separate audio stream or microphone is used.
+Already running RTSP? Use `session.save_video(30)` instead. See lan_rtsp_clip.
 """
 
 from pathlib import Path

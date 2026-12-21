@@ -12,7 +12,7 @@ distinguished below.
 
 | Device | App | Validation | Confirmed features and evidence |
 | --- | --- | --- | --- |
-| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Standalone snapshots, [JPEG snapshots during RTSP](#tantos-snapshots-during-rtsp), MP4 capture, RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
+| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
 | Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7). Integration release `0.7.3` pins `quii-helper==0.9.0`; see the CI results and hardware limits below. |
 | Intelbras Allo wT7, reported model `IDS94B1W` | Allo Plus | Community verified | LAN live capture, HTTPS archive listing, and complete 1280x720 archive JPEG download with `protocol="pipelined"`, [confirmed by ricfwolff on 2026-11-02](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434) using `main` commit `1d6d81d`. |
@@ -149,6 +149,24 @@ timings, not latency guarantees. Audio continuity was not measured.
 The separate cloud bootstrap required a temporary TLS verification exception.
 The LAN preview and snapshots made no cloud requests. This test did not cover
 cloud/P2P preview, archive downloads or other devices.
+
+### Tantos Recording During RTSP
+
+On 2026-12-21, a separate Raspberry Pi ARM64 test used the development source
+on panel 2, stream 1 (`high`). One LAN preview served an FFmpeg viewer,
+[recorded an MP4](docs/api.md#recording-during-rtsp) and captured a JPEG
+with `audio=True`, `buffer_seconds=10` and `reconnect=False`.
+
+| Check | Observed result |
+| --- | --- |
+| `session.save_video(15, prebuffer_seconds=10)` | 23.95 s of H.264 at 1888x1080 / 20 FPS. All 479 video frames matched the preview: 179 before the request (8.95 s) and 300 after (15 s). |
+| MP4 audio | Mono AAC at 8 kHz, also 23.95 s. Both tracks decoded without errors. Audio was non-silent before and after the request. |
+| Concurrent `session.snapshot_bytes()` | The 1888x1080 JPEG took 0.70 s. The viewer decoded another 14 video frames during the call. |
+| RTSP continuity | The same viewer decoded audio and video before, during and after recording without decoder errors or reconnecting. The preview used one TCP connection to the intercom and released the RTSP port on close. |
+
+The requested history is an upper bound: a clip starts at the first available
+keyframe in that window. This test did not assess speech quality or lip sync.
+Only the separate cloud bootstrap needed a temporary TLS verification exception.
 
 ### Tantos LAN Talk: Speech And Reply
 
@@ -331,8 +349,9 @@ installation works there. See the
 For cloud/P2P preview, the extracted asset must have the verified vHome 2.2 **arm64-v8a** layout
 on every host. It is read as data, not executed. Other ABIs/builds require
 explicit native verification. JPEG/MP4 additionally needs FFmpeg on `PATH`;
-RTSP playback and local CGI do not. Taking a JPEG from an RTSP session
-still requires FFmpeg.
+RTSP playback and local CGI do not. Rendering a JPEG or MP4 from an RTSP
+session still requires FFmpeg. The Tantos session tests above did not exercise
+the standalone `camera.snapshot_bytes()` method.
 
 Direct LAN TCP playback uses supplied IP/auth code/stream key and
 does not require that asset. Only the AES-256/SHA256 profile without separate

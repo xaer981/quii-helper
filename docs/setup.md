@@ -425,8 +425,12 @@ Use `Ctrl+C` to stop. This phase never contacts cloud, even if cloud settings
 remain in `.env`. Missing files, invalid keys and connection errors fail without
 renewal or fallback. For a JPEG from this preview, call
 [`session.snapshot()` or `session.snapshot_bytes()`](api.md#snapshots-during-rtsp)
-before `session.wait()`. Standalone `camera.snapshot()` and
-`camera.save_video(15)` open a separate preview. JPEG and MP4 rendering
+before `session.wait()`. For MP4 use [`session.save_video(15)`](api.md#recording-during-rtsp)
+in the same place. For pre-event video, add `buffer_seconds=10` to
+`serve_rtsp()`, let the preview run, then call
+`session.save_video(15, prebuffer_seconds=10)` when the event occurs.
+Standalone `camera.snapshot()`, `camera.snapshot_bytes()`
+and `camera.save_video(15)` open a separate preview. JPEG and MP4 rendering
 require [FFmpeg](#media-prerequisites).
 
 If you already have the raw pair, you can set `AUTH_CODE` / `STREAM_KEY` in
@@ -435,7 +439,8 @@ If you already have the raw pair, you can set `AUTH_CODE` / `STREAM_KEY` in
 
 In a [checkout](#using-a-checkout), `python -m examples.cloud_key_rtsp` combines
 bootstrap/save with RTSP. For later saved-file starts use
-`python -m examples.lan_rtsp`. The `listen_audio`, `talk` and `converse`
+`python -m examples.lan_rtsp`. For a clip triggered by pressing Enter, use
+`python -m examples.lan_rtsp_clip`. The `listen_audio`, `talk` and `converse`
 examples also load the saved file. For LAN playback, `snapshot`, `save_video`
 and `serve_rtsp` use `STREAM_KEY` / `AUTH_CODE` instead.
 See [All Examples](api.md#application-entry-point).
@@ -703,7 +708,8 @@ ffmpeg -version
 
 Neither pip nor QUII Helper installs FFmpeg. RTSP playback, raw H.264, metadata
 queries and door control do not need it. Standalone capture can retain raw
-H.264 after a rendering failure. RTSP snapshots use pipes, not raw files.
+H.264 after a rendering failure. RTSP snapshots and `camera.snapshot_bytes()`
+use pipes. RTSP clip rendering removes temporary files even on failure.
 
 ## Cloud Region And Auth URL
 

@@ -12,12 +12,24 @@ from quii_helper.io.paths import (
     timestamped_output_base,
 )
 from quii_helper.media.h264.io.writer_state import h264_output_paths
+from quii_helper.preview.outputs.manager.artifacts import (
+    PreviewArtifactManager,
+)
 from quii_helper.preview.outputs.writer.output_writer import (
     PreviewOutputWriter,
 )
 from quii_helper.preview.outputs.writer.state import (
     resolve_preview_output_base,
 )
+
+
+def test_preview_only_creates_diagnostics_directories_when_enabled(tmp_path):
+    root = tmp_path / "capture" / "data"
+    PreviewArtifactManager(data_dir=root)
+    assert not root.exists()
+    manager = PreviewArtifactManager(data_dir=root, diagnostics_enabled=True)
+    assert manager.fragment_tail_dump_dir.is_dir()
+    assert manager.wrapped_tail_dump_dir.is_dir()
 
 
 def test_absolute_paths_are_not_remapped_into_default_data(

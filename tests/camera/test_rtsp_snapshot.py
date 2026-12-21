@@ -9,10 +9,12 @@ from unittest.mock import MagicMock, Mock
 import pytest
 
 from quii_helper import (
+    Camera,
     CameraCaptureError,
     MediaRenderError,
     QuiiConnectionError,
 )
+from quii_helper.camera.runtime import live
 from quii_helper.camera.streaming import rtsp
 from quii_helper.media.h264.io import ffmpeg
 from quii_helper.preview.pipeline.config import (
@@ -220,3 +222,43 @@ def test_render_failures_are_reported_without_partial_jpeg(
         ffmpeg.render_h264_jpeg(ANNEXB, timeout=2)
     assert run.call_args.kwargs["input"] == ANNEXB
     assert run.call_args.kwargs["timeout"] == 2
+
+
+def test_standalone_cloud_jpeg_uses_one_preview_and_closes_before_render(
+    tmp_path, monkeypatch
+):
+    camera = Camera(connection_mode="cloud", data_dir=tmp_path / "unused")
+    connector = MagicMock()
+    camera.connector = connector
+    preview = connector.connect.return_value.__enter__.return_value
+    packets = Mock(return_value=iter([b"packet"]))
+    monkeypatch.setattr(live.TunnelPacketStream, "live_packets", packets)
+
+    def process(processor, packet, *, phase):
+        assert phase == "live" and packet == b"packet"
+        assert not processor.store_media_messages
+        assert not processor.artifacts.diagnostics_enabled
+        for data in [
+            START + b"\x67sps",
+            START + b"\x68pps",
+            START + b"\x65idr",
+        ]:
+            processor.media_message_sink(
+                {
+                    "header": SimpleNamespace(packet_type=0xA0),
+                    "payload": _cpacket(data),
+                }
+            )
+
+    def encode(frame, *, timeout):
+        connector.connect.return_value.__exit__.assert_called_once()
+        assert frame == ANNEXB and timeout == 7
+        return JPEG
+
+    monkeypatch.setattr(live.PreviewPacketProcessor, "process_packet", process)
+    monkeypatch.setattr(live, "render_h264_jpeg", encode)
+    assert camera.snapshot_bytes(timeout_seconds=7) == JPEG
+    connector.connect.assert_called_once_with()
+    preview.start_live_preview.assert_called_once_with()
+    assert packets.call_args.kwargs["duration"] == 7
+    assert not list(tmp_path.iterdir())

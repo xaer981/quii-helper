@@ -23,8 +23,10 @@ def ensure_data_dir() -> Path:
     return data_root
 
 
-def resolve_data_dir(directory: str | Path | None = None) -> Path:
-    """Create an output directory, honoring absolute application paths."""
+def resolve_data_dir(
+    directory: str | Path | None = None, *, create: bool = True
+) -> Path:
+    """Resolve an output directory; memory-only consumers can skip creation."""
     data_root = _resolved_data_root()
     if directory is None:
         output_dir = data_root
@@ -36,7 +38,8 @@ def resolve_data_dir(directory: str | Path | None = None) -> Path:
             else data_root / _strip_data_prefix(candidate)
         )
 
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if create:
+        output_dir.mkdir(parents=True, exist_ok=True)
     return output_dir.resolve(strict=False)
 
 

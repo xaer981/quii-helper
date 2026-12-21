@@ -25,6 +25,20 @@ def validate_output_path(
     return path.resolve()
 
 
+def session_output_path(
+    output_path: str | Path | None, suffix: str
+) -> Path | None:
+    """Check the final filename before resolving a possible symlink."""
+    if output_path is None:
+        return None
+    path = Path(output_path).expanduser()
+    if not path.suffix:
+        path = path.with_suffix(suffix)
+    if path.is_symlink():
+        raise ValueError("output_path must not be a symlink")
+    return validate_output_path(path, suffix)
+
+
 def output_base_from_path(output_path: str | Path | None) -> Path | None:
     if output_path is None:
         return None

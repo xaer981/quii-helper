@@ -196,6 +196,7 @@ from quii_helper.camera.outputs.results import (
 )
 from quii_helper.camera.runtime.capture import capture_preview_summary
 from quii_helper.camera.runtime.lan_capture import capture_lan_summary
+from quii_helper.camera.runtime.live import capture_jpeg
 from quii_helper.camera.settings.init_state import camera_config_kwargs
 from quii_helper.camera.settings.options import (
     resolve_camera_config,
@@ -3650,6 +3651,32 @@ class Camera:
         )
         return result.require_snapshot()
 
+    def snapshot_bytes(self, *, timeout_seconds: float = 5.0) -> bytes:
+        """Return a JPEG in memory from a new preview, without starting RTSP.
+
+        LAN never falls back to cloud. If already streaming, use the session's
+        `snapshot_bytes()` instead to avoid a second preview.
+
+        Args:
+            timeout_seconds: Positive keyframe wait after setup. FFmpeg has
+                a separate timeout of the same length.
+
+        Returns:
+            JPEG bytes without writing media or packet diagnostics.
+
+        Raises:
+            ValueError: Invalid timeout or configuration.
+            QuiiConnectionError: The preview could not be opened or read.
+            CameraCaptureError: No decodable frame or JPEG rendering failed.
+        """
+        return capture_jpeg(
+            self.connector,
+            self.preview_settings,
+            self.data_dir,
+            self.emit,
+            timeout_seconds,
+        )
+
     def save_video(
         self,
         duration_seconds: float,
@@ -3818,6 +3845,7 @@ class Camera:
         path: str = "/live",
         audio: bool = False,
         reconnect: bool = False,
+        buffer_seconds: float = 0.0,
     ) -> CameraRtspStream:
         """Start an RTSP server backed by live camera packets.
 
@@ -3825,8 +3853,8 @@ class Camera:
         packet producer. Call `close()` when the stream is no longer needed, or
         use the returned object as a context manager.
         The default LAN source uses only the supplied IP/auth code/stream key.
-        Use `handle.snapshot()` or `handle.snapshot_bytes()` for JPEGs
-        from the same preview. Only JPEG rendering needs FFmpeg.
+        Use `handle.snapshot()`, `handle.snapshot_bytes()` or `handle.save_video()`
+        for JPEGs or MP4 from the same preview. Only rendering needs FFmpeg.
         The LAN handle also offers experimental start_talk()/stop_talk()
         with PC audio. Serving RTSP alone never activates these features.
 
@@ -3847,6 +3875,9 @@ class Camera:
             reconnect: LAN only. After initial readiness, retry a lost or stalled
                 preview on the same RTSP URL. Viewers and talk are disconnected;
                 only the preview is restarted. Off by default.
+            buffer_seconds: Optional rolling history for `handle.save_video()`.
+                Defaults to zero (disabled). Limited to 64 MiB or 16,384
+                compressed frames, cleared on disconnect and close.
 
         Returns:
             Started `CameraRtspStream` handle. The client URL is available as
@@ -3869,6 +3900,7 @@ class Camera:
             connection_mode=self.config.connection_mode,
             audio=audio,
             reconnect=reconnect,
+            buffer_seconds=buffer_seconds,
         )
         return stream.start()
 

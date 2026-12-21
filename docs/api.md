@@ -21,7 +21,7 @@ no cloud/P2P/relay fallback. Cloud metadata/history methods reject this mode
 before I/O. Local CGI methods remain available without a stream key; door
 `password_mode="auto"` cannot perform a cloud capability lookup in this mode.
 
-LAN `capture()`, `snapshot()`, `save_video()`, `record()`, `serve_rtsp()` and
+LAN `capture()`, `snapshot()`, `snapshot_bytes()`, `save_video()`, `record()`, `serve_rtsp()` and
 `listen_audio()` use the direct TCP session and shared CFrame components.
 Experimental `talk()` opens a separate active LAN TCP talk connection; it is
 never started by preview, recording or RTSP. Experimental `converse()` adds
@@ -220,11 +220,13 @@ Normal JPEG and MP4 captures do not retain diagnostic JSONL files.
 ## Capture Methods
 
 These `Camera` methods open their own preview. If RTSP is already running,
-[take a JPEG from its session](#snapshots-during-rtsp) instead.
+use its [snapshot](#snapshots-during-rtsp) or [recording](#recording-during-rtsp)
+methods instead.
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
 | `snapshot(timeout_seconds=5.0, output_path=None)` | `Path` | Save one JPEG; stop when enough decodable media is available. |
+| `snapshot_bytes(timeout_seconds=5.0)` | `bytes` | Return a JPEG via FFmpeg pipes, without starting RTSP or writing media files. |
 | `save_video(duration_seconds, output_path=None)` | `Path` | Collect video for the requested window and render MP4. |
 | `record(duration_seconds, output_path=None)` | `Path` | Alias for `save_video()`. |
 | `capture(...)` | `CameraCaptureResult` | Select artifacts and inspect the structured summary. |
@@ -237,6 +239,11 @@ Use a `.jpg` output path for `snapshot()` and `.mp4` for `save_video()`.
 image_path = camera.snapshot(timeout_seconds=10, output_path="data/front.jpg")
 video_path = camera.save_video(15, output_path="data/entrance.mp4")
 ```
+
+For an in-memory image, use `jpeg = camera.snapshot_bytes(timeout_seconds=10)`
+**instead of** the file call. It waits for a complete keyframe after setup,
+closes the preview and gives FFmpeg a separate timeout of the same length.
+No packet diagnostics are saved, even when enabled for `capture()`.
 
 ### Timing
 
@@ -262,11 +269,11 @@ used in LAN mode; its summary includes TCP, CFrame and NAL statistics instead.
 
 ### MP4 Audio
 
-`save_video()`, `record()`, and MP4-producing `capture()` calls automatically
+`camera.save_video()`, `camera.record()`, and MP4-producing `camera.capture()` calls automatically
 include available G.711 A-law/mu-law audio at 8000 Hz mono from the **same
 preview connection**. FFmpeg copies H.264 and encodes audio as AAC; no second
 session, microphone or talk command is started. RTSP remains video-only unless
-`audio=True` is explicitly requested.
+`audio=True` is explicitly requested. This also applies to `session.save_video()`.
 
 Audio is anchored to the first retained video frame using native timestamps;
 leading samples are trimmed, a late start gets initial silence, and the tail
@@ -328,7 +335,7 @@ from a computer, including on an existing RTSP preview. Requires the audio extra
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
-| `serve_rtsp(host="127.0.0.1", port=8554, path="/live", audio=False, reconnect=False)` | `CameraRtspStream` | Start a listener and one background preview producer; audio and LAN recovery are opt-in. |
+| `serve_rtsp(host="127.0.0.1", port=8554, path="/live", audio=False, reconnect=False, buffer_seconds=0)` | `CameraRtspStream` | Start a listener and one background preview producer. Audio, LAN recovery and clip history are opt-in. |
 
 After [LAN setup](setup.md#later-runs-load-and-view-locally), run this from
 the directory containing `.env` and `data/stream_credentials.json`. It reuses
@@ -400,10 +407,12 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | --- | --- |
 | `session.url` | Address, **not** a readiness check. |
 | `session.ready` | `True` while the listener accepts viewers and the current source has provided an H.264 IDR with SPS/PPS and, if enabled, an audio format. False during recovery. |
+| `session.wait_ready(timeout_seconds=15)` | Wait for `ready`, including after a reconnect. Returns `None` on success. A `TimeoutError` leaves the stream open; producer errors propagate. |
 | `session.playback_started` | Whether the stream has become ready at least once in the current run. Stays true during recovery; use `session.ready` to check whether viewers can connect now. |
 | `session.stats` | Current RTSP/H.264 counters and `talk_active`. |
-| `session.snapshot(output_path=None, *, timeout_seconds=5.0)` | Save a [JPEG from this preview](#snapshots-during-rtsp) and return its absolute `Path`. |
-| `session.snapshot_bytes(*, timeout_seconds=5.0)` | Return a fresh JPEG as `bytes` without writing any files. |
+| `session.snapshot(output_path=None, timeout_seconds=5.0)` | Save a [JPEG from this preview](#snapshots-during-rtsp) and return its absolute `Path`. |
+| `session.snapshot_bytes(timeout_seconds=5.0)` | Return a fresh JPEG as `bytes` without writing any files. |
+| `session.save_video(duration_seconds, output_path=None, prebuffer_seconds=0)` | [Record MP4](#recording-during-rtsp) from this preview and return its absolute `Path`. |
 | `session.wait(timeout=None)` | Wait for completion; re-raise producer failure; remain responsive to `Ctrl+C`. A timeout alone does not close the stream. |
 | `session.close()` | Request cancellation and release the listener; also called by the context manager. |
 | `session.start_talk()` / `session.stop_talk()` | Experimental PC conversation on the same LAN preview, including `session.talk_active` and `session.talk_error`. See [computer conversation](audio.md#computer-conversation-experimental). Preview alone never opens audio devices. |
@@ -482,6 +491,55 @@ name without an extension) can replace an existing file. Do not pass symlinks.
 - Request one snapshot at a time. Calling either method from the preview
   producer or while another call is waiting for a frame or converting it
   raises `RuntimeError`.
+
+### Recording During RTSP
+
+Use `session.save_video(15)` for a clip starting now. To include video from
+**before** a trigger, enable history when starting the preview and request
+it when saving. The two durations are additive: the following example
+requests up to 10 seconds before the trigger and 15 seconds after it.
+
+```python
+from quii_helper import Camera, CameraStreamCredentials, load_config
+
+saved = CameraStreamCredentials.load("data/stream_credentials.json")
+camera = Camera(config=saved.lan_config(load_config()), status=print)
+
+with camera.serve_rtsp(buffer_seconds=10) as session:
+    session.wait_ready()
+    # Simulate an event ten seconds after startup.
+    session.wait(timeout=10)
+    path = session.save_video(15, prebuffer_seconds=10)
+    print(path)
+```
+
+For a manual trigger, run `python -m examples.lan_rtsp_clip` from a checkout.
+Wait a few seconds before pressing Enter. No VLC client is required.
+
+- **One preview.** Works with LAN or cloud/P2P. The session does not log in
+  again. The call blocks its caller through collection and FFmpeg rendering,
+  not the RTSP producer. Use an application worker for nonblocking operation.
+  Only one recording at a time; a second call or a call from the producer
+  raises `RuntimeError`. Snapshots can run concurrently.
+- **Audio.** Session clips are video-only by default. Pass `audio=True` to
+  `serve_rtsp()` for supported G.711 audio encoded as AAC. This does not start
+  a microphone. The [RTSP audio requirements](#rtsp-streaming) still apply.
+- **Timing.** History is off unless `buffer_seconds` is positive.
+  `prebuffer_seconds` must be between zero and that value. Windows use local
+  monotonic arrival times. Recording starts at the first decodable keyframe
+  **inside** the window. Startup, infrequent keyframes, eviction or sparse
+  delivery can shorten playback. The camera FPS is used, not a stretched
+  timeline. No fresh video after the trigger raises `CameraCaptureError`.
+- **Limits.** History evicts older frames at 64 MiB or 16,384 frames. A clip
+  including history stops with `CameraCaptureError` above 256 MiB or 65,536
+  frames. Limits count compressed video and audio, not total process memory.
+- **Interruption.** Closing or losing the source during collection cancels
+  the request with `QuiiConnectionError` and clears history. After LAN recovery,
+  wait for readiness and start a new clip. A finished collection can still render.
+- **Files.** FFmpeg uses temporary files next to the destination. An explicit
+  `.mp4` path (or suffixless base) is replaced only after successful rendering.
+  Symlink destinations are rejected. Automatic names in `data_dir` require
+  filesystem hard-link support. No raw capture is kept on render failure.
 
 ## Logging
 
@@ -1004,6 +1062,7 @@ from its root after installation/configuration:
 | `python -m examples.serve_rtsp` | Serve RTSP on localhost port `8554`. |
 | `python -m examples.cloud_key_rtsp` | Explicit cloud login/key fetch, save/reload `data/stream_credentials.json`, then serve LAN-only RTSP. Each run contacts cloud first. |
 | `python -m examples.lan_rtsp` | Load `data/stream_credentials.json` and serve LAN-only RTSP; never fetch or renew a key, even if cloud settings are present. |
+| `python -m examples.lan_rtsp_clip` | Offer LAN RTSP, buffer up to 10 seconds, then record a video-only clip on Enter using the same preview. Requires FFmpeg. |
 | `python -m examples.listen_audio` | Experimental: inspect ten encoded LAN audio frames using the saved credentials; metadata only, no playback or talkback. |
 | `python -m examples.talk` | Experimental active talk: start preview of `CAMERA_CHANNEL`, then send user-provided `data/talk.wav` through generic talk 65535. Not read-only; no microphone or door command. |
 | `python -m examples.converse` | Experimental shared-preview RTSP plus explicit PC conversation. Enter starts/stops talk; video continues afterwards. Requires saved LAN credentials and the `audio` extra; `--list-devices` only enumerates names. |

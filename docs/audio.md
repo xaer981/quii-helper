@@ -58,8 +58,10 @@ It is not a lossless recording API or a local playback/PCM decoder.
 Run `python -m examples.listen_audio` to print metadata for ten frames with
 saved credentials. It writes no files and sends no audio or door commands.
 For combined A/V, use `serve_rtsp(audio=True)` instead of opening a separate
-`listen_audio()` connection. JPEG has no audio; MP4 recording automatically
-includes supported audio as described in [MP4 Audio](api.md#mp4-audio).
+`listen_audio()` connection. JPEG has no audio. Standalone `camera.save_video()`
+automatically includes supported [MP4 audio](api.md#mp4-audio); a clip from
+[`session.save_video()`](api.md#recording-during-rtsp) requires `audio=True`
+on the RTSP preview to include sound.
 
 ## LAN Talk (Experimental)
 

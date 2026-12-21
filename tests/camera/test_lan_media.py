@@ -15,6 +15,8 @@ import pytest
 from quii_helper import Camera, CameraCaptureError, QuiiConnectionError
 from quii_helper.camera.runtime import lan_capture
 from quii_helper.protocols.tcp.codec.message_codec import decode_tcp_header
+from quii_helper.streaming.rtp.h264 import annexb_nal_units
+from quii_helper.streaming.rtsp.recording import Clip
 from tests.media.audio.test_frames import audio_cpacket
 from tests.media.frames.test_parsing import _cpacket
 from tests.protocols.tcp.test_lan_session import (
@@ -455,6 +457,128 @@ def test_automatic_raw_capture_keeps_timestamp_without_reservation(tmp_path):
     assert list(tmp_path.iterdir()) == [raw]
 
 
+def test_snapshot_bytes_receives_fragments_without_files_or_rtsp(
+    tmp_path, encoded_frame, monkeypatch
+):
+    frame = _cpacket(encoded_frame, width=64, height=48)
+    with local_camera([media(frame[:8]), media(frame[8:])]) as (port, closed):
+        camera = camera_for(port, tmp_path)
+        monkeypatch.setattr(
+            socket.socket, "bind", Mock(side_effect=AssertionError)
+        )
+        jpeg = camera.snapshot_bytes()
+        assert closed.wait(2)
+    assert not list(tmp_path.iterdir())
+    assert (
+        subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_name,width,height",
+                "-of",
+                "csv=p=0",
+                "pipe:0",
+            ],
+            input=jpeg,
+            check=True,
+            capture_output=True,
+            timeout=10,
+        ).stdout.strip()
+        == b"mjpeg,64,48"
+    )
+
+
+def test_snapshot_bytes_rejects_bad_timeouts_or_missing_idr(tmp_path):
+    with local_camera([]) as (port, closed):
+        camera = camera_for(port, tmp_path)
+        for timeout in (True, 0, -1, float("inf"), float("nan"), None):
+            with pytest.raises(ValueError, match="timeout_seconds"):
+                camera.snapshot_bytes(timeout_seconds=timeout)
+        with pytest.raises(CameraCaptureError, match="keyframe"):
+            camera.snapshot_bytes(timeout_seconds=0.03)
+        assert closed.wait(2)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("audio", [False, True])
+def test_mp4_uses_one_preview_and_keeps_playing_to_rtsp_viewer(
+    tmp_path, monkeypatch, encoded_frame, audio
+):
+    release = threading.Event()
+    video = _cpacket(
+        encoded_frame, fps_raw=80, width=64, height=48, frame_stamp=0x6AA12345
+    )
+    sound = audio_cpacket((b"\xaa" * 4 + b"\x2a" * 4) * 40, ms=0)
+    packets = [media(video + sound) for _ in range(20)]
+    with local_camera(packets, before_media=release) as (port, closed):
+        camera = camera_for(port, tmp_path)
+        connect = Mock(wraps=camera.connector.create_lan_session)
+        monkeypatch.setattr(camera.connector, "create_lan_session", connect)
+        with camera.serve_rtsp(port=0, audio=audio) as stream:
+            with socket.create_connection(
+                ("127.0.0.1", stream.server.port), timeout=3
+            ) as viewer:
+                _play_video(viewer, stream)
+
+                def collect(clip):
+                    release.set()
+                    assert _read_exact(viewer, 2) == b"$\x00"
+                    stream.wait_ready(3)
+                    deadline = time.monotonic() + 3
+                    while len(clip.frames) < (40 if audio else 20):
+                        assert time.monotonic() < deadline
+                        time.sleep(0.01)
+
+                # End the test window when all packets arrive, independent of CI speed.
+                monkeypatch.setattr(Clip, "wait", collect)
+                path = stream.save_video(10)
+                connect.assert_called_once_with()
+                assert stream.ready and stream.server.client_count == 1
+                assert not closed.is_set()
+                assert not stream.server._recorder.history
+        assert closed.wait(2)
+    assert list(tmp_path.iterdir()) == [path]
+    tracks = json.loads(
+        subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_streams",
+                "-of",
+                "json",
+                str(path),
+            ],
+            timeout=10,
+        )
+    )["streams"]
+    assert [t["codec_name"] for t in tracks] == (
+        ["h264", "aac"] if audio else ["h264"]
+    )
+    assert tracks[0]["nb_frames"] == "20"
+    assert tracks[0]["r_frame_rate"] == "20/1"
+    if audio:
+        assert tracks[1]["sample_rate"] == "8000"
+        assert tracks[1]["channels"] == 1
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-xerror",
+            "-i",
+            str(path),
+            "-f",
+            "null",
+            "-",
+        ],
+        check=True,
+        timeout=10,
+    )
+
+
 @pytest.mark.parametrize("suffix", [".jpg", ".mp4"])
 def test_capture_preserves_existing_raw_sibling(
     tmp_path, encoded_frame, suffix, monkeypatch
@@ -501,6 +625,99 @@ def test_capture_checks_suffix_before_connecting(
         camera.capture(
             output_path=path, render_snapshot=snapshot, render_video=video
         )
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="FFmpeg required")
+def test_prebuffer_and_live_frames_decode_identically_during_snapshot(
+    tmp_path, monkeypatch
+):
+    def ffmpeg(*args, data=None):
+        return subprocess.run(
+            ["ffmpeg", "-v", "error", "-xerror", *args, "pipe:1"],
+            input=data,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        ).stdout
+
+    original = ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=64x48:rate=20",
+        "-frames:v",
+        "12",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-tune",
+        "zerolatency",
+        "-x264-params",
+        "aud=1:keyint=6:scenecut=0",
+        "-f",
+        "h264",
+    )
+    units = []
+    for nal in annexb_nal_units(original):
+        if nal[0] & 31 == 9:
+            units.append(b"")
+        units[-1] += b"\x00\x00\x00\x01" + nal
+    assert len(units) == 12
+    frames = [
+        _cpacket(
+            unit,
+            frame_tag=0xE1 if i % 6 == 0 else 0xE0,
+            fps_raw=80,
+            width=64,
+            height=48,
+        )
+        for i, unit in enumerate(units)
+    ]
+    history, live, done = (threading.Event() for _ in range(3))
+    # Split between two P-frames: the trigger is not a convenient keyframe.
+    packets = [media(b"".join(frames[:4])), media(b"".join(frames[4:]))]
+    with local_camera(packets) as (port, _):
+        camera = camera_for(port, tmp_path)
+        source = camera.connector.create_lan_session()
+        connect = Mock(return_value=source)
+        monkeypatch.setattr(camera.connector, "create_lan_session", connect)
+        read = source.recv_message
+        received = 0
+
+        def receive(*, timeout):
+            nonlocal received
+            if received == 1:
+                history.set()
+                assert live.wait(3)
+            elif received == 2:
+                done.set()
+            message = read(timeout=timeout)
+            received += int(message["is_media"])
+            return message
+
+        monkeypatch.setattr(source, "recv_message", receive)
+        with camera.serve_rtsp(port=0, buffer_seconds=10) as stream:
+            assert history.wait(3)
+            when_snapshot_requested(stream, live.set, monkeypatch)
+
+            def collect(clip):
+                assert len(clip.frames) == 4
+                assert stream.snapshot_bytes().startswith(b"\xff\xd8")
+                assert done.wait(3)
+
+            monkeypatch.setattr(Clip, "wait", collect)
+            path = stream.save_video(
+                10, prebuffer_seconds=10, output_path=tmp_path / "event"
+            )
+            connect.assert_called_once_with()
+            assert stream.ready
+    assert path == tmp_path / "event.mp4"
+    expected = ffmpeg(
+        "-f", "h264", "-i", "pipe:0", "-f", "rawvideo", data=original
+    )
+    assert len(expected) == 12 * 64 * 48 * 3 // 2
+    assert ffmpeg("-i", str(path), "-f", "rawvideo") == expected
 
 
 def test_real_tcp_to_jpeg_and_mp4_preserves_source_fps(

@@ -16,6 +16,33 @@ from quii_helper.models.capture import MediaFrameSummary
 AccessUnitSink = Callable[[bytes], None]
 
 
+@dataclass
+class H264Headers:
+    """Keep only the decoder parameters of the current preview."""
+
+    sps: bytes = b""
+    pps: bytes = b""
+
+    def observe(self, units: list[bytes]) -> tuple[bool, bool]:
+        """Return (has video, has IDR), accepting split SPS/PPS delivery."""
+        video = keyframe = False
+        for unit in units:
+            nal_type = unit[0] & 31
+            if 1 <= nal_type <= 5:
+                video = True
+                keyframe = keyframe or nal_type == 5
+            elif nal_type == 7 and len(unit) <= 4096:
+                self.sps = unit
+            elif nal_type == 8 and len(unit) <= 4096:
+                self.pps = unit
+        return video, keyframe
+
+    def idr(self, units: list[bytes]) -> bytes:
+        """Build one Annex B keyframe containing every IDR slice."""
+        slices = [unit for unit in units if unit[0] & 31 == 5]
+        return b"\x00\x00\x00\x01".join([b"", self.sps, self.pps, *slices])
+
+
 class H264LiveStats(TypedDict):
     """Snapshot of counters for the current media assembler.
 

@@ -1,6 +1,8 @@
 """Capture a JPEG using CAMERA_CHANNEL and CAMERA_STREAM from .env.
 
 CAMERA_STREAM accepts "high", "low", or numeric ids; quality is not overridden.
+Use `jpeg = camera.snapshot_bytes(timeout_seconds=10)` instead of the file
+call to receive bytes. During RTSP, use the session's methods instead.
 """
 
 from pathlib import Path

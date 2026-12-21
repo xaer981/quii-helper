@@ -11,21 +11,17 @@ from typing import Any, TypedDict
 
 from quii_helper.camera.connection.session import CameraConnector
 from quii_helper.camera.outputs.paths import (
-    validate_output_path,
+    session_output_path,
     write_snapshot,
 )
+from quii_helper.camera.outputs.recording import write_recording
+from quii_helper.camera.runtime.live import live_processor, validate_timeout
 from quii_helper.camera.streaming.conversation import CameraConversationSession
 from quii_helper.camera.streaming.talk import CameraTalkSession
 from quii_helper.media.h264.io.ffmpeg import render_h264_jpeg
 from quii_helper.models.packets import DecodedQuiiMessage
-from quii_helper.preview.outputs.manager.artifacts import (
-    PreviewArtifactManager,
-)
 from quii_helper.preview.pipeline.config import PreviewCaptureSettings
 from quii_helper.preview.pipeline.stream import TunnelPacketStream
-from quii_helper.preview.processing.packets.processor import (
-    PreviewPacketProcessor,
-)
 from quii_helper.protocols.tcp.live.session import (
     LanTcpSession,
     LanTcpTransportError,
@@ -86,6 +82,7 @@ class CameraRtspStream:
         connection_mode: Explicit source selection; LAN never fetches credentials.
         reconnect: Retry a lost LAN source after the stream first becomes ready.
         audio: Include supported preview audio in RTSP; False is video-only.
+        buffer_seconds: Maximum rolling history for MP4 clips. Zero disables it.
         server: Owned RTSP server; ordinary callers use url, ready and close().
         assembler: Current media assembler, replaced when the source restarts.
     """
@@ -101,6 +98,7 @@ class CameraRtspStream:
     connection_mode: str = "cloud"
     audio: bool = False
     reconnect: bool = field(default=False, kw_only=True)
+    buffer_seconds: float = field(default=0.0, kw_only=True)
     server: RtspH264Server = field(init=False)
     assembler: H264LiveAssembler = field(init=False)
     _stop_event: threading.Event = field(
@@ -128,12 +126,19 @@ class CameraRtspStream:
     def __post_init__(self) -> None:
         if self.reconnect and self.connection_mode != "lan":
             raise ConfigurationError("RTSP reconnect requires LAN mode")
+        if (
+            isinstance(self.buffer_seconds, bool)
+            or not isinstance(self.buffer_seconds, (int, float))
+            or not 0 <= self.buffer_seconds <= threading.TIMEOUT_MAX
+        ):
+            raise ValueError("buffer_seconds must be finite and non-negative")
         self.server = RtspH264Server(
             host=self.host,
             port=self.port,
             path=self.path,
             audio=self.audio,
             wait_for_keyframe=self.reconnect,
+            buffer_seconds=self.buffer_seconds,
         )
         self.assembler = self._new_assembler()
 
@@ -141,10 +146,9 @@ class CameraRtspStream:
         self, *, wait_for_keyframe: bool = False
     ) -> H264LiveAssembler:
         return H264LiveAssembler(
-            sink=self.server.publish,
             wait_for_keyframe=wait_for_keyframe,
             audio_sink=self.server.publish_audio if self.audio else None,
-            frame_sink=self.server.publish_frame if self.audio else None,
+            frame_sink=self.server.publish_frame,
             audio_frame_observer=self._observe_audio_frame,
         )
 
@@ -181,6 +185,34 @@ class CameraRtspStream:
             "talk_active": self.talk_active,
         }
 
+    def wait_ready(self, timeout_seconds: float = 15.0) -> None:
+        """Wait for playable media, including audio if requested.
+
+        Args:
+            timeout_seconds: Positive maximum wait, also during LAN recovery.
+
+        Raises:
+            TimeoutError: Media did not become ready; the stream stays open.
+            QuiiConnectionError: The stream stopped before becoming ready.
+            RuntimeError: Called from the producer thread.
+            ValueError: Invalid timeout.
+
+        Background producer failures propagate as in `wait()`.
+        """
+        validate_timeout(timeout_seconds)
+        if threading.current_thread() is self._thread:
+            raise RuntimeError("wait_ready cannot block the preview producer")
+        deadline = time.monotonic() + timeout_seconds
+        while not self.ready:
+            if self._error is not None:
+                raise self._error
+            if not self._started or self.server.stop_event.is_set():
+                raise QuiiConnectionError("RTSP preview is not running")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Timed out waiting for RTSP readiness")
+            self.wait(timeout=min(remaining, PRODUCER_WAIT_INTERVAL_SECONDS))
+
     def snapshot_bytes(self, *, timeout_seconds: float = 5.0) -> bytes:
         """Return a fresh JPEG from this preview without opening a connection.
 
@@ -201,12 +233,7 @@ class CameraRtspStream:
             RuntimeError: Called from the producer or while another snapshot
                 is waiting for a frame or rendering it.
         """
-        if (
-            isinstance(timeout_seconds, bool)
-            or not isinstance(timeout_seconds, (int, float))
-            or not 0 < timeout_seconds <= threading.TIMEOUT_MAX
-        ):
-            raise ValueError("timeout_seconds must be finite and positive")
+        validate_timeout(timeout_seconds)
         if threading.current_thread() is self._thread:
             raise RuntimeError("snapshot cannot block the preview producer")
         if self._stop_event.is_set():
@@ -252,15 +279,64 @@ class CameraRtspStream:
             ValueError: Invalid suffix, symlink target or invalid timeout.
             OSError: The file could not be written.
         """
-        if output_path is not None:
-            output_path = Path(output_path).expanduser()
-            if not output_path.suffix:
-                output_path = output_path.with_suffix(".jpg")
-            if output_path.is_symlink():
-                raise ValueError("output_path must not be a symlink")
-        target = validate_output_path(output_path, ".jpg")
+        target = session_output_path(output_path, ".jpg")
         jpeg = self.snapshot_bytes(timeout_seconds=timeout_seconds)
         return write_snapshot(jpeg, target, self.data_dir)
+
+    def save_video(
+        self,
+        duration_seconds: float,
+        *,
+        output_path: str | Path | None = None,
+        prebuffer_seconds: float = 0.0,
+    ) -> Path:
+        """Record one MP4 from the active preview without opening a connection.
+
+        Blocks the caller, not RTSP viewers. Audio follows the session's audio
+        option. Recording starts at the first available IDR in the requested
+        window. A short history, low FPS or sparse keyframes can shorten it.
+
+        Args:
+            duration_seconds: Positive live collection window after the call.
+            output_path: Optional .mp4 path or suffixless base. A successful
+                render replaces this file. Omit for a unique name in data_dir.
+            prebuffer_seconds: Additional history to include, up to the
+                buffer_seconds configured when starting the session.
+
+        Returns:
+            Absolute path to the completed MP4 file.
+
+        Raises:
+            ValueError: Invalid duration, prebuffer, or output path.
+            RuntimeError: Duplicate recording or call from the producer.
+            QuiiConnectionError: Inactive or interrupted preview.
+            CameraCaptureError: No decodable live video or clip limit exceeded.
+            MediaRenderError: FFmpeg failed to render the MP4.
+            OSError: Could not write or publish the file.
+        """
+        if (
+            isinstance(duration_seconds, bool)
+            or not isinstance(duration_seconds, (int, float))
+            or not 0 < duration_seconds <= threading.TIMEOUT_MAX
+        ):
+            raise ValueError("duration_seconds must be finite and positive")
+        if (
+            isinstance(prebuffer_seconds, bool)
+            or not isinstance(prebuffer_seconds, (int, float))
+            or not 0 <= prebuffer_seconds <= self.buffer_seconds
+        ):
+            raise ValueError(
+                "prebuffer_seconds must be between zero and buffer_seconds"
+            )
+        if threading.current_thread() is self._thread:
+            raise RuntimeError("save_video cannot block the preview producer")
+        if self._stop_event.is_set():
+            raise QuiiConnectionError("Recording requires an active preview")
+        target = session_output_path(output_path, ".mp4")
+        with self.server.recording(
+            duration_seconds, prebuffer_seconds
+        ) as frames:
+            return write_recording(frames, target, self.data_dir)
 
     @property
     def talk_active(self) -> bool:
@@ -516,35 +592,12 @@ class CameraRtspStream:
                     self._packet_stream = None
 
     def _consume_session_packets(self, session: Any, credentials: Any) -> None:
-        artifacts = PreviewArtifactManager(
-            diagnostics_enabled=False,
-            data_dir=self.data_dir,
-            direct_blob_sample_limit=(
-                self.preview_settings.direct_blob_sample_limit
-            ),
-            wrapped_tail_sample_limit=(
-                self.preview_settings.wrapped_tail_sample_limit
-            ),
-            fragment_partial_sample_limit=(
-                self.preview_settings.fragment_partial_sample_limit
-            ),
-        )
-        processor = PreviewPacketProcessor(
-            key=session.credentials.data_encode_key,
-            artifacts=artifacts,
-            fragment_partial_collector=(
-                artifacts.create_fragment_partial_collector(
-                    key=session.credentials.data_encode_key
-                )
-            ),
-            emit=self.emit,
-            min_media_messages=self.preview_settings.min_media_messages,
-            max_media_messages=self.preview_settings.max_media_messages,
-            direct_blob_summary_limit=(
-                self.preview_settings.direct_blob_summary_limit
-            ),
-            media_message_sink=self._feed_assembler_message,
-            store_media_messages=False,
+        processor = live_processor(
+            self.preview_settings,
+            self.data_dir,
+            session.credentials.data_encode_key,
+            self.emit,
+            self._feed_assembler_message,
         )
         packet_stream = self._packet_stream
         if not isinstance(packet_stream, TunnelPacketStream):

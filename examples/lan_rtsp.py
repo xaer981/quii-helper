@@ -8,7 +8,8 @@ attempted here. Add `reconnect=True` to `serve_rtsp()` to opt
 into LAN recovery. Reopen the same RTSP URL after recovery if needed.
 For an optional JPEG, call `stream.snapshot("visitor.jpg")` or
 `stream.snapshot_bytes()` before `stream.wait()`. This reuses the preview
-and needs FFmpeg; playback alone does not.
+and needs FFmpeg; playback alone does not. For MP4 clips with optional
+pre-event video, see `python -m examples.lan_rtsp_clip`.
 """
 
 from quii_helper import Camera, CameraStreamCredentials, load_config

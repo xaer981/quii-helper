@@ -29,12 +29,16 @@ class AudioRecording:
         if self._video_origin is None:
             self._video_origin = frame["frame_stamp"], frame.get("frame_ms", 0)
 
-    def feed(self, frame: dict[str, Any]) -> None:
+    def feed(self, frame: dict[str, Any] | CameraAudioFrame) -> None:
         """Append G.711 after video starts; warn once on an unusable format."""
         if self.skipped_reason or self._video_origin is None:
             return
         try:
-            audio = CameraAudioFrame.from_cpacket(frame)
+            audio = (
+                frame
+                if isinstance(frame, CameraAudioFrame)
+                else CameraAudioFrame.from_cpacket(frame)
+            )
             if (
                 audio.codec not in {4, 5}
                 or audio.sample_rate != 8000

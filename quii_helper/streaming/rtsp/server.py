@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from quii_helper.media.audio import CameraAudioFrame
+from quii_helper.streaming.h264.live import H264Headers
 from quii_helper.streaming.rtp.clock import RtpMediaClock
 from quii_helper.streaming.rtp.g711 import G711Format, packetize_g711
 from quii_helper.streaming.rtp.h264 import (
@@ -22,6 +23,11 @@ from quii_helper.streaming.rtp.h264 import (
     packetize_h264_access_unit,
 )
 from quii_helper.streaming.rtsp.client import RtspClient
+from quii_helper.streaming.rtsp.recording import (
+    Frame,
+    PreviewRecorder,
+    VideoFrame,
+)
 from quii_helper.support.errors import QuiiConnectionError
 
 MAX_RTSP_CLIENTS = 32
@@ -37,6 +43,7 @@ class RtspH264Server:
     max_payload_size: int = DEFAULT_MAX_RTP_PAYLOAD_SIZE
     audio: bool = field(default=False, kw_only=True)
     wait_for_keyframe: bool = field(default=False, kw_only=True)
+    buffer_seconds: float = field(default=0.0, kw_only=True)
     ssrc: int = field(default_factory=lambda: secrets.randbits(32))
     session_id: str = field(
         default_factory=lambda: secrets.token_hex(8), init=False
@@ -73,14 +80,17 @@ class RtspH264Server:
     _media_clock: RtpMediaClock = field(
         default_factory=RtpMediaClock, init=False
     )
-    _sps: bytes = field(default=b"", init=False)
-    _pps: bytes = field(default=b"", init=False)
+    _headers: H264Headers = field(default_factory=H264Headers, init=False)
+    _recorder: PreviewRecorder = field(init=False, repr=False)
     _snapshot: Future[bytes] | None = field(
         default=None, init=False, repr=False
     )
     video_ready: threading.Event = field(
         default_factory=threading.Event, init=False, repr=False
     )
+
+    def __post_init__(self) -> None:
+        self._recorder = PreviewRecorder(self.buffer_seconds)
 
     def start(self) -> "RtspH264Server":
         if self._running:
@@ -156,12 +166,12 @@ class RtspH264Server:
     @property
     def parameter_sets(self) -> str:
         """Bounded H.264 decoder configuration for a joining RTSP viewer."""
-        if not self._sps or not self._pps:
+        if not self._headers.sps or not self._headers.pps:
             return ""
         return (
-            b64encode(self._sps).decode("ascii")
+            b64encode(self._headers.sps).decode("ascii")
             + ","
-            + b64encode(self._pps).decode("ascii")
+            + b64encode(self._headers.pps).decode("ascii")
         )
 
     @contextmanager
@@ -182,13 +192,34 @@ class RtspH264Server:
             with self._clients_lock:
                 self._snapshot = None
 
+    @contextmanager
+    def recording(
+        self, duration: float, prebuffer: float
+    ) -> Iterator[list[Frame]]:
+        """Collect under the publisher lock; yield the finished clip outside it."""
+        with self._clients_lock:
+            if not self._running or self._media_suspended:
+                raise QuiiConnectionError(
+                    "Recording requires an active preview"
+                )
+            clip = self._recorder.begin(duration, prebuffer)
+        try:
+            clip.wait()
+            with self._clients_lock:
+                clip.check()
+            yield clip.frames
+        finally:
+            with self._clients_lock:
+                self._recorder.active = None
+
     def _reset_media(self) -> None:
         self.audio_ready.clear()
         self.video_ready.clear()
         self.audio_format = None
         self._audio_timestamp = None
         self._media_clock = RtpMediaClock()
-        self._sps = self._pps = b""
+        self._headers = H264Headers()
+        self._recorder.reset()
         self.last_video_at = 0.0
 
     def suspend_media(self) -> None:
@@ -212,29 +243,25 @@ class RtspH264Server:
 
     def publish_frame(self, access_unit: bytes, frame: dict[str, Any]) -> None:
         """Publish video on the same native-timestamp timeline as audio."""
-        timestamp = self._media_clock.timestamp(
-            frame["frame_stamp"], frame["frame_ms"], DEFAULT_RTP_CLOCK_RATE
-        )
-        self.publish(access_unit, timestamp=timestamp)
+        timestamp = None
+        if self.audio:
+            timestamp = self._media_clock.timestamp(
+                frame["frame_stamp"], frame["frame_ms"], DEFAULT_RTP_CLOCK_RATE
+            )
+        self.publish(access_unit, timestamp=timestamp, frame=frame)
 
     def publish(
-        self, access_unit: bytes, *, timestamp: int | None = None
+        self,
+        access_unit: bytes,
+        *,
+        timestamp: int | None = None,
+        frame: dict[str, Any] | None = None,
     ) -> None:
         if not access_unit or not self._running:
             return
 
         units = annexb_nal_units(access_unit)
-        keyframe = False
-        has_video = False
-        for unit in units:
-            nal_type = unit[0] & 31
-            if 1 <= nal_type <= 5:
-                has_video = True
-                keyframe = keyframe or nal_type == 5
-            elif nal_type == 7 and len(unit) <= 4096:
-                self._sps = unit
-            elif nal_type == 8 and len(unit) <= 4096:
-                self._pps = unit
+        has_video, keyframe = self._headers.observe(units)
         timestamp = self.rtp_timestamp() if timestamp is None else timestamp
         result = packetize_h264_access_unit(
             access_unit,
@@ -249,16 +276,27 @@ class RtspH264Server:
             return
         if has_video:
             self.last_video_at = time.monotonic()
-        if keyframe and self._sps and self._pps:
+        if has_video and (keyframe or self._recorder.enabled):
             with self._clients_lock:
-                self.video_ready.set()
-                if self._snapshot is not None and not self._snapshot.done():
-                    # Preserve every IDR slice, including when SPS/PPS arrived
-                    # in an earlier access unit. JPEG encoding runs elsewhere.
-                    slices = [unit for unit in units if unit[0] & 31 == 5]
-                    self._snapshot.set_result(
-                        b"\x00\x00\x00\x01".join(
-                            [b"", self._sps, self._pps, *slices]
+                if not self._running:
+                    return
+                capture = self._recorder.enabled and frame is not None
+                data = access_unit
+                if keyframe and self._headers.sps and self._headers.pps:
+                    self.video_ready.set()
+                    request = self._snapshot
+                    if capture or (request is not None and not request.done()):
+                        data = self._headers.idr(units)
+                        if request is not None and not request.done():
+                            request.set_result(data)
+                if capture and frame is not None and self.video_ready.is_set():
+                    self._recorder.feed(
+                        VideoFrame(
+                            data,
+                            keyframe,
+                            frame["fps"],
+                            frame["frame_stamp"],
+                            frame["frame_ms"],
                         )
                     )
 
@@ -277,6 +315,10 @@ class RtspH264Server:
             raise ValueError("RTSP audio format changed; restart the stream")
         self.audio_format = profile
         self.audio_ready.set()
+        if self._recorder.enabled:
+            with self._clients_lock:
+                if self._running:
+                    self._recorder.feed(frame)
         if self._audio_timestamp is None:
             self._audio_timestamp = self._media_clock.timestamp(
                 frame.frame_stamp, frame.milliseconds, 8000
@@ -308,6 +350,7 @@ class RtspH264Server:
             self.audio_ready.set()
             self.video_ready.set()
             self._running = False
+            self._recorder.reset()
             if self._snapshot is not None:
                 self._snapshot.cancel()
             sock, self._sock = self._sock, None
