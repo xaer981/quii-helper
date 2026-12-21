@@ -21,13 +21,7 @@ def main() -> None:
     configure_logging(replace_existing=True)
     config = load_config()
     saved = CameraStreamCredentials.load("data/stream_credentials.json")
-    camera = Camera(
-        config=config,
-        connection_mode="lan",
-        device_id=saved.device_id,
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
-    )
+    camera = Camera(config=saved.lan_config(config))
     try:
         with camera.serve_rtsp(port=8554) as stream:
             stream.wait()

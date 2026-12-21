@@ -119,7 +119,11 @@ def test_concurrent_automatic_output_names_are_reserved_atomically(
             )
         )
     assert len(set(paths)) == 64
-    assert all(path.with_name(path.name + ".h264").is_file() for path in paths)
+    assert all(
+        path.with_name(f".{path.name}.quii-reserved").is_file()
+        for path in paths
+    )
+    assert not list(tmp_path.glob("*.h264"))
     assert tmp_path / timestamp_format in paths
 
 

@@ -9,18 +9,24 @@ from typing import Any, cast
 
 from quii_helper.support import redaction
 from quii_helper.support.errors import QuiiConnectionError
+from quii_helper.support.http import NoRedirectHandler, require_cloud_https
 from quii_helper.support.log import logger
 
 
 def build_cloud_opener(
-    *, verify_tls: bool = True, cookie_jar: CookieJar | None = None
+    *,
+    verify_tls: bool = True,
+    cookie_jar: CookieJar | None = None,
+    context: ssl.SSLContext | None = None,
 ) -> urllib.request.OpenerDirector:
-    context = (
-        ssl.create_default_context()
-        if verify_tls
-        else ssl._create_unverified_context()
-    )
+    if context is None:
+        context = (
+            ssl.create_default_context()
+            if verify_tls
+            else ssl._create_unverified_context()
+        )
     return urllib.request.build_opener(
+        NoRedirectHandler(),
         urllib.request.HTTPCookieProcessor(
             CookieJar() if cookie_jar is None else cookie_jar
         ),
@@ -47,6 +53,7 @@ def request_userauth(
     cookie_jar: CookieJar | None = None,
 ) -> tuple[ET.Element, str]:
     """Post XML with optional cookie isolation for a separate cloud service."""
+    require_cloud_https(auth_url)
     headers = {
         "Content-Type": "application/xml",
         "Charset": "utf-8",
@@ -149,7 +156,6 @@ def _debug_userauth_exchange(
 ) -> None:
     if status_code is not None:
         logger.debug("HTTP status: {}", status_code)
-    logger.debug("Request URL: {}", req.full_url)
     logger.debug(
         "Request headers: {}",
         redaction.redact_mapping(dict(req.header_items())),

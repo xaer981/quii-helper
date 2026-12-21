@@ -67,6 +67,7 @@ def make_distributions(
     private: bool = False,
     different: bool = False,
     license_expression: str = "MIT",
+    missing: str | None = None,
 ) -> None:
     metadata = f"Name: quii-helper\nVersion: {VERSION}\nLicense-Expression: {license_expression}\nLicense-File: LICENSE\n\n".encode()
     package = {"quii_helper/__init__.py": b"", "quii_helper/py.typed": b""}
@@ -88,8 +89,16 @@ def make_distributions(
         "docs/README.md": b"",
         "examples/snapshot.py": b"",
         "tests/package/test_public_api.py": b"",
+        "tests/package/public_api.py": b"",
+        "tests/package/test_api_compatibility.py": b"",
+        "tests/package/test_archive_download_cli.py": b"",
+        "tests/package/compat/0.10.0/python.json": b"{}",
+        "tests/package/compat/0.10.0/credentials.json": b"{}",
+        "tests/package/compat/0.10.0/archive.json": b"{}",
         ".github/scripts/check_distribution.py": b"",
     }
+    if missing:
+        del source[missing]
     if private:
         source["assets/client.txt"] = b"synthetic sentinel"
     if different:
@@ -114,6 +123,9 @@ def test_complete_distributions_have_matching_sources_and_license(
         {"private": True},
         {"different": True},
         {"license_expression": "BSD-3-Clause"},
+        {"missing": "tests/package/compat/0.10.0/python.json"},
+        {"missing": "tests/package/compat/0.10.0/credentials.json"},
+        {"missing": "tests/package/compat/0.10.0/archive.json"},
     ],
 )
 def test_distribution_regressions_are_rejected(

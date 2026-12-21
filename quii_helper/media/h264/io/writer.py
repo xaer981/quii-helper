@@ -1,6 +1,7 @@
 import warnings
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from quii_helper.io.paths import DATA_DIR
 from quii_helper.media.audio.recording import AudioRecording
@@ -76,7 +77,7 @@ def write_assembled_h264_stream(
         )
 
     stream_bytes = assembled_stream.stream_bytes
-    _write_stream_bytes(stream_path, stream_bytes)
+    stream_path = _write_stream_bytes(stream_path, stream_bytes)
     h264_analysis = analyze_h264_annexb_stream(stream_bytes)
     summary["h264_annexb"] = h264_analysis
 
@@ -172,9 +173,20 @@ def write_assembled_h264_stream(
     )
 
 
-def _write_stream_bytes(stream_path: Path, stream_bytes: bytes) -> None:
+def _write_stream_bytes(stream_path: Path, stream_bytes: bytes) -> Path:
+    """Return only a file created by this capture, never an existing sibling."""
     try:
-        stream_path.write_bytes(stream_bytes)
+        try:
+            output = stream_path.open("xb")
+        except FileExistsError:
+            if stream_path.is_dir():
+                raise
+            # Even an empty existing file belongs to the caller.
+            stream_path = stream_path.with_name(f"quii-{uuid4().hex}.h264")
+            output = stream_path.open("xb")
+        with output:
+            output.write(stream_bytes)
+        return stream_path
     except OSError as exc:
         raise MediaRenderError(
             f"unable to write raw H.264 stream {stream_path}: {exc}"

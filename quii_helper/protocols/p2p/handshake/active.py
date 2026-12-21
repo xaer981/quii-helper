@@ -20,10 +20,9 @@ def run_p2p_active_handshake(
     peer_hint: tuple[str, int] | None = None,
 ) -> tuple[tuple[str, int], list[ParsedP2PTransportFrame]]:
     local_udp_port = sock.getsockname()[1]
-    sock.settimeout(min(timeout, 0.5))
     seen_requests: list[ParsedP2PTransportFrame] = []
     peer: tuple[str, int] | None = None
-    deadline = time.time() + timeout
+    deadline = time.monotonic() + timeout
     active_sent = False
 
     def send_active(peer_addr: tuple[str, int]) -> None:
@@ -40,12 +39,9 @@ def run_p2p_active_handshake(
             )
         active_sent = True
 
-    while time.time() < deadline:
-        if (
-            not active_sent
-            and peer_hint is not None
-            and time.time() + 0.5 >= deadline
-        ):
+    while (remaining := deadline - time.monotonic()) > 0:
+        sock.settimeout(min(remaining, 0.5))
+        if not active_sent and peer_hint is not None and remaining <= 0.5:
             send_active(peer_hint)
         try:
             data, _addr = sock.recvfrom(4096)
@@ -55,7 +51,7 @@ def run_p2p_active_handshake(
             continue
         try:
             frame = parse_p2p_transport_frame(data)
-        except Exception:
+        except ValueError:
             continue
         if frame.session_flag != session_flag:
             continue

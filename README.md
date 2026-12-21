@@ -21,10 +21,15 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
 - **Watch and capture:** RTSP for VLC, JPEG snapshots and MP4 recording.
   RTSP audio is opt-in; MP4 includes audio when the stream supplies supported G.711.
 - **Listen and talk:** receive audio or start a two-way conversation on the
-  same preview with the [Python API](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#computer-conversation-experimental).
+  same preview with the [Python API](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#computer-conversation-experimental).
 - **Browse and integrate:** list or download archived JPEG/MP4 in the terminal
   or from a script. The API also provides archive observation, device inspection,
   LAN discovery, cloud call history and explicit door control.
+
+**Building an integration?** The [stable core](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#what-applications-can-rely-on)
+includes RTSP and MP4 audio, local archive listing, documented CLI options and
+versioned JSON files. Separate audio sessions, talk, cloud call history and the
+Python archive download API are [experimental](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#experimental-interfaces).
 
 <a id="quick-start-"></a>
 
@@ -42,56 +47,64 @@ Run `quii-helper --help` to see the installed commands. RTSP does not need
 FFmpeg; JPEG snapshots and MP4 rendering do. See
 [installation and optional dependencies](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#using-an-installed-package).
 
+**Upgrading?** Keep your saved credentials and archive lists. You can
+[check your LAN settings offline](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#offline-lan-check)
+without requesting a new key. For cloud or capture settings, see the
+[upgrade checklist](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#upgrade-checklist).
+
 ### 2 / Choose Your Scenario
 
 | Goal | Start here |
 | --- | --- |
-| Watch live video or capture a clip | [Start a local stream](https://github.com/xaer981/quii-helper#3--start-a-local-stream) with a saved key/auth pair. If you need a pair, open the cloud bootstrap below. |
+| First time, no key yet | [Get a key through cloud](https://github.com/xaer981/quii-helper#get-your-first-key). You need your app account, device ID and app-specific settings. |
+| Already have a saved key/auth pair | [Start a local stream](https://github.com/xaer981/quii-helper#3--start-a-local-stream). No cloud login or APK assets. |
 | Browse or download saved files | [Archive CLI](https://github.com/xaer981/quii-helper/blob/main/docs/archive-cli.md). Listing needs local CGI auth; downloads also need the stream key. |
 | Read incoming-call history | [Cloud history setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-call-history). No camera IP or stream key is needed. |
 | Observe new archive entries | [Local archive setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#local-archive-observations). This is not a live call notification. |
 
 <a id="3-first-run-cloud-setup-and-key-save"></a>
 
-<details>
-<summary><strong>First time with media? Fetch and save a key through cloud</strong></summary>
+### Get Your First Key
 
-**This is a separate cloud operation, not part of normal LAN startup.**
-Fill all **10 required variables** in your application's `.env` before running
-the bootstrap. Local IP/channel/stream settings alone cannot obtain a key.
+**Cloud only.** Skip this section if you already have the pair for this camera.
+Create a private `.env` in your application directory. Run all commands from
+that directory, not from inside the installed package.
+
+| Where to look | Required settings |
+| --- | --- |
+| Mobile app account and device details | `CLOUD_ACCOUNT`, `CLOUD_PASSWORD`, `DEVICE_ID` |
+| Generate once on this computer | `CLOUD_CLIENT_UUID` |
+| [App configuration](https://github.com/xaer981/quii-helper/blob/main/docs/app-settings.md#finding-apk-constants) | `CLOUD_SERVICE_URL`, `CAMERA_OEM`, `CAMERA_APP_ID`, `CAMERA_CLIENT_TYPE` |
+| App region or [service discovery](https://github.com/xaer981/quii-helper/blob/main/docs/app-settings.md#discovering-cloud-values) | `CLOUD_AUTH_URL`, `IP_REGION_ID` |
+
+Fill all **10 required variables** before requesting a key:
 
 ```dotenv
 CLOUD_ACCOUNT="<mobile-app-login>"
 CLOUD_PASSWORD="<mobile-app-password>"
 DEVICE_ID="<your-camera-device-id>"
 CLOUD_CLIENT_UUID="<generate-once-with-command-below>"
-CLOUD_AUTH_URL="<auth-url-for-your-app-and-region>"
-CLOUD_SERVICE_URL="<service-discovery-base-url-from-your-app>"
+CLOUD_AUTH_URL="https://auth.example.invalid/auth/user"
+CLOUD_SERVICE_URL="https://discovery.example.invalid"
 CAMERA_OEM="<oem-from-your-app>"
 CAMERA_APP_ID=<numeric-app-id>
 CAMERA_CLIENT_TYPE=<numeric-client-type>
 IP_REGION_ID=<numeric-region-id>
 ```
 
-Replace every placeholder. The last three values must be positive integers
-from your app/region. Generate `CLOUD_CLIENT_UUID` once, then keep it:
+Replace every placeholder, including both example URLs. Use the final **HTTPS**
+endpoints for your app and region, not redirect links. The last three values
+must be positive integers. Generate `CLOUD_CLIENT_UUID` once, then keep it:
 
 ```shell
 python -c "import uuid; print(uuid.uuid4().hex)"
 ```
 
-Find the app values through [APK inspection](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#finding-apk-constants)
-and, if needed, [cloud discovery](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#discovering-cloud-values).
-`CLOUD_SERVICE_URL` is required by shared validation, although this bootstrap
-does not perform discovery. `CLOUD_AUTH_VERSION` is additionally required
-for a versioned auth header. TLS verification is enabled by default;
-follow [TLS troubleshooting](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-region-and-auth-url)
-if a vendor certificate fails.
-
-With these settings already known, bootstrap needs **no camera IP, APK
-assets, FFmpeg, `AUTH_CODE` or `STREAM_KEY`**. Discovery is a separate operation
-with its own assets. Run the installed bootstrap command from
-your application directory:
+If your app uses a versioned auth header, also set `CLOUD_AUTH_VERSION`.
+With the settings known, bootstrap needs **no camera IP, APK assets, FFmpeg,
+`AUTH_CODE` or `STREAM_KEY`**. It validates both URLs but contacts only the
+auth endpoint. [TLS verification](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-region-and-auth-url)
+is enabled by default.
 
 ```shell
 quii-helper bootstrap --output data/stream_credentials.json
@@ -102,7 +115,8 @@ existing file **before cloud login**; deliberate replacement requires
 `--overwrite`. It never starts preview or changes `.env`. See
 [bootstrap options and errors](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-bootstrap-command).
 
-**Python API alternative:**
+<details>
+<summary><strong>Get the key from Python instead</strong></summary>
 
 ```python
 from quii_helper import Camera, load_config
@@ -123,8 +137,10 @@ door. Keep this code out of normal LAN startup. The saved file is private.
 
 ### 3 / Start A Local Stream
 
-Keep `data/stream_credentials.json` for this camera. Put the local settings
-below in `.env`, replacing the example IP:
+**LAN only.** Keep `data/stream_credentials.json` private. In the same
+directory, create or update `.env` with the local settings below. Replace
+the IP with the address of the matching camera. Cloud settings can be removed;
+if `DEVICE_ID` is set, it must match the JSON.
 
 ```dotenv
 CAMERA_CONNECTION_MODE=lan
@@ -159,14 +175,7 @@ out of this script: this example forces LAN mode and reuses the saved pair.
 from quii_helper import Camera, CameraStreamCredentials, load_config
 
 saved = CameraStreamCredentials.load("data/stream_credentials.json")
-camera = Camera(
-    config=load_config(),
-    connection_mode="lan",
-    device_id=saved.device_id,
-    stream_key=saved.stream_key,
-    auth_code=saved.auth_code,
-    status=print,
-)
+camera = Camera(config=saved.lan_config(load_config()), status=print)
 
 try:
     with camera.serve_rtsp(port=8554) as session:
@@ -182,8 +191,9 @@ For a trusted LAN, the Python API can explicitly bind
 
 For JPEG/MP4, install FFmpeg and use `camera.snapshot()` or
 `camera.save_video(duration_seconds=15)`. Both return a `pathlib.Path`;
-default outputs go to `./data/`. See [capture parameters](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#capture-methods)
-for timeouts and rendering overhead.
+default outputs go to `./data/`. The 15 seconds are a
+[collection window](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#timing):
+if frames arrive slowly, the MP4 can be shorter.
 
 </details>
 
@@ -234,11 +244,12 @@ Python examples, use a configured checkout or extracted source distribution:
   cloud first on every run.
 - **Call history:** `python -m examples.call_events` reads one cloud page;
   `python -m examples.watch_call_events` polls for updates.
-- **Local archive additions:** `python -m examples.watch_archive_events`.
+- **Local archive additions:** `python -m examples.watch_archive_events`
+  uses the saved file's CGI auth and requests `CAMERA_CHANNEL` (default `1`).
 
 See [all examples](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#application-entry-point),
-including [shared-preview conversation](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#computer-conversation-experimental)
-and [archive downloads from Python](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#archive-queries).
+including [shared-preview conversation](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#computer-conversation-experimental)
+and [archive downloads from Python](https://github.com/xaer981/quii-helper/blob/main/docs/archive-api.md#archive-downloads-and-metadata).
 
 <a id="compatibility-"></a>
 
@@ -267,7 +278,12 @@ Physical computer duplex quality and Vimar audio/talk remain unverified.
 [Setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md) / [API reference](https://github.com/xaer981/quii-helper/blob/main/docs/api.md) / [Changelog](https://github.com/xaer981/quii-helper/blob/main/CHANGELOG.md) / [Security](https://github.com/xaer981/quii-helper/blob/main/SECURITY.md) / [Contributing](https://github.com/xaer981/quii-helper/blob/main/CONTRIBUTING.md)
 
 Built an integration or tried another device? [Share a report](https://github.com/xaer981/quii-helper/issues).
-The library is pre-`1.0`; experimental APIs remain firmware-dependent.
+If the device rejects a command, share the code and name from
+[`result.error_info`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#error-codes),
+not the raw response or credentials.
+
+See [API stability and upgrades](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md)
+before updating an integration. Device support depends on firmware.
 
 <a id="safety-and-limitations-"></a>
 

@@ -35,7 +35,7 @@ class _SendBatch:
 
 
 class CameraTalkSession:
-    """A context-managed active talk session returned by Camera.talk().
+    """Experimental: context-managed active talk session from Camera.talk().
 
     PCM input is signed 16-bit little-endian, 8000 Hz mono. send_pcm() blocks
     while one 40ms-1000ms batch is transmitted at real-time speed; one producer

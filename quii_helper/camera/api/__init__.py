@@ -388,10 +388,9 @@ def _default_status(message: str) -> None:
 class Camera:
     """User-facing camera client.
 
-    `Camera` is the stable entrypoint for application code. It resolves
-    supplied LAN credentials by default, opens the preview session, receives media
-    packets, and exposes high-level operations for snapshots, recordings,
-    RTSP streaming, device inspection, and explicit door-opening commands.
+    Constructing a camera does not connect to a device. LAN is the default;
+    cloud operations require explicit cloud mode. Methods marked experimental
+    may change in a minor release. See docs/stability.md for the API boundary.
 
     Configuration:
         Values can be supplied through an `AutonomousConfig` instance, through
@@ -476,8 +475,8 @@ class Camera:
             live_keepalive_interval: Seconds between live keepalive packets.
             play_sync_iterations: Number of extra post-play sync iterations.
             enable_play_probes: Whether to send additional play probe packets.
-            tls_verify: Whether HTTPS certificate verification is enabled for
-                cloud/device requests.
+            tls_verify: Verify cloud/device HTTPS certificates and the
+                cloud/P2P MQTT broker hostname. Enabled by default.
             channel: Camera channel number.
             stream: Numeric stream selector accepted by the device.
             stream_quality: Friendly stream selector, for example `"high"` or
@@ -535,10 +534,10 @@ class Camera:
         Args:
             duration_seconds: Capture window in seconds. If omitted, the value
                 from `preview_settings.capture_seconds` is used.
-            output_path: Optional target path.
-                For a snapshot this should end in `.jpg`; for a video this
-                should end in `.mp4`. When omitted, files are written under
-                `data_dir` with a timestamped name.
+            output_path: Optional base name or target with a requested suffix
+                (`.jpg` for snapshots, `.mp4` for video, either for both,
+                `.h264` for raw-only capture). Relative paths use the working
+                directory. Omit for a timestamped name under `data_dir`.
             save_diagnostic_artifacts: Overrides diagnostic artifact saving for
                 this capture only in cloud mode. LAN capture returns statistics
                 but does not write packet/sample diagnostics.
@@ -560,10 +559,18 @@ class Camera:
                 `require_snapshot()` / `require_video()` methods raise if the
                 requested artifact was not produced.
         """
+        suffixes = tuple(
+            suffix
+            for suffix, enabled in (
+                (".jpg", render_snapshot),
+                (".mp4", render_video),
+            )
+            if enabled
+        ) or (".h264",)
         request = resolve_capture_request(
             self.preview_settings,
             duration_seconds=duration_seconds,
-            output_path=output_path,
+            output_path=validate_output_path(output_path, suffixes),
             save_diagnostic_artifacts=save_diagnostic_artifacts,
             stop_when_decodable=stop_when_decodable,
             render_snapshot=render_snapshot,
@@ -621,7 +628,7 @@ class Camera:
 
         Returns:
             Minimal `CameraStreamCredentials`. Call `save(path)` explicitly,
-            then load the file and pass its fields to a separate LAN Camera.
+            then use the loaded pair's `lan_config(config)` for a LAN Camera.
 
         Raises:
             ConfigurationError: Cloud mode was not explicitly selected or
@@ -684,7 +691,7 @@ class Camera:
         start_time: str = "",
         end_time: str = "",
     ) -> CameraCallEventPage:
-        """Read one page of incoming calls from the cloud UserAlarm journal.
+        """Experimental: read one page of incoming calls from cloud UserAlarm.
 
         Also available as ``get_cloud_call_events()``. Both names perform the
         same cloud operation; neither is a LAN event subscription.
@@ -891,8 +898,8 @@ class Camera:
         )
         if not resolved_password.strip():
             raise ConfigurationError(
-                "UNLOCK_PASSWORD is required to open a door; set it in .env "
-                "or pass unlock_password=..."
+                "UNLOCK_PASSWORD is required to open a door; use "
+                "Camera(config=load_config()) for .env or pass unlock_password=..."
             )
         sha256_support = (
             self._get_unlock_sha256_support()
@@ -952,8 +959,8 @@ class Camera:
             port: Camera CGI HTTP(S) port. The original app defaults to `80`
                 for HTTP and `443` for HTTPS-capable devices.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -990,8 +997,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1031,8 +1038,8 @@ class Camera:
                 channels.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1073,8 +1080,8 @@ class Camera:
                 `content.alarmtype`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1113,8 +1120,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1151,8 +1158,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1189,8 +1196,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1230,8 +1237,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1270,8 +1277,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1309,8 +1316,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1351,8 +1358,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1391,8 +1398,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1431,8 +1438,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1470,8 +1477,8 @@ class Camera:
             channel_id: Native alarm channel number sent as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1508,8 +1515,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1546,8 +1553,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1589,8 +1596,8 @@ class Camera:
             stream_id: Native zero-based stream index, or `-1` for all.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1629,8 +1636,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1666,8 +1673,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1704,8 +1711,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1742,8 +1749,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1780,8 +1787,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1817,8 +1824,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1855,8 +1862,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1891,8 +1898,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1928,8 +1935,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -1967,8 +1974,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2005,8 +2012,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2044,8 +2051,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2083,8 +2090,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2120,8 +2127,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2157,8 +2164,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2195,8 +2202,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2236,8 +2243,8 @@ class Camera:
                 value directly as `<room>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2279,8 +2286,8 @@ class Camera:
                 this value directly as `<channel>`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2319,8 +2326,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2357,8 +2364,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2395,8 +2402,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2434,8 +2441,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2472,8 +2479,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2510,8 +2517,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2548,8 +2555,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2589,8 +2596,8 @@ class Camera:
             channel_id: Device channel id sent in the native `<channel>` field.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2641,8 +2648,8 @@ class Camera:
             stream: Native CGI stream selector: `"main"`, `"sub"`, or `"all"`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2689,8 +2696,8 @@ class Camera:
                 `get_record_session_info()`.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2753,8 +2760,8 @@ class Camera:
             max_pages: Native page cap per selected type in the expanded window.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2804,10 +2811,10 @@ class Camera:
             )
             if file_type != "all":
                 return filter_archive_interval(result, start, end)
-            if result.error == 0 and result.completed:
+            if result.success:
                 result = filter_archive_interval(result, start, end)
             searches[native_type] = result
-            if result.error != 0 or not result.completed:
+            if not result.success:
                 break
         return combine_archive_searches(searches)
 
@@ -2950,8 +2957,8 @@ class Camera:
             alarm_id: Optional native alarm id.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -2986,7 +2993,7 @@ class Camera:
         max_bytes: int = 16 * 1024 * 1024,
         protocol: str = "default",
     ) -> bytes:
-        """Download an archived picture (JPEG) or video (MP4) over LAN TCP.
+        """Experimental: download an archived JPEG or MP4 over LAN TCP.
 
         Requires `connection_mode="lan"`, an explicit device IP/native port,
         and an already saved stream key/auth pair. Does not open a preview,
@@ -2997,7 +3004,7 @@ class Camera:
         The native filename selects the file and channel. Initial Seek uses
         `entry.start_time` when supplied, otherwise the filename start time;
         both are device-local calendar values without timezone conversion.
-        Experimental; H.264 + G.711 video downloads verified on Tantos/Pi.
+        H.264 + G.711 video downloads were verified on Tantos/Pi.
         Archived JPEG downloads are community verified on Intelbras Allo wT7
         IDS94B1W with ``protocol="pipelined"``. Other model/protocol combinations
         remain unverified; see COMPATIBILITY.md for per-device scope.
@@ -3061,8 +3068,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3098,8 +3105,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3136,8 +3143,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3174,8 +3181,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3211,8 +3218,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3250,8 +3257,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3288,8 +3295,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3325,8 +3332,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3363,8 +3370,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3401,8 +3408,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3439,8 +3446,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3477,8 +3484,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3514,8 +3521,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3550,8 +3557,8 @@ class Camera:
         Args:
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3589,8 +3596,8 @@ class Camera:
             channel_id: Optional channel id filter.
             port: Camera CGI HTTP(S) port.
             scheme: URL scheme, usually `"http"` for LAN CGI access.
-            auth_code: Optional explicit device auth code. When omitted,
-                `Camera(..., auth_code=...)` or `AUTH_CODE` from `.env` is
+            auth_code: Optional CGI override. Otherwise the camera's
+                configured auth code (e.g. from `load_config()`) is
                 used. This method never performs cloud login by itself.
             verify_tls: Override TLS certificate verification for HTTPS CGI.
             debug: Enable debug logging for the raw CGI exchange.
@@ -3630,7 +3637,7 @@ class Camera:
 
         Raises:
             CameraCaptureError: If no snapshot could be produced.
-            ValueError: If `output_path` does not end in `.jpg`.
+            ValueError: If a supplied suffix is not `.jpg`.
         """
         result = self.capture(
             duration_seconds=timeout_seconds,
@@ -3665,7 +3672,7 @@ class Camera:
 
         Raises:
             CameraCaptureError: If no video could be produced.
-            ValueError: If `output_path` does not end in `.mp4`.
+            ValueError: If a supplied suffix is not `.mp4`.
         """
         result = self.capture(
             duration_seconds=duration_seconds,
@@ -3696,7 +3703,7 @@ class Camera:
     def talk(
         self, *, channel: int | None = None, full_duplex: bool = False
     ) -> CameraTalkSession:
-        """Open an experimental active LAN talk session with saved credentials.
+        """Experimental: open an active LAN talk session with saved credentials.
 
         Args:
             channel: Preview panel, defaulting to this Camera's channel. Must
@@ -3741,7 +3748,7 @@ class Camera:
         duration_seconds: float | None = None,
         stop_event: Event | None = None,
     ) -> None:
-        """Talk using the computer microphone and headphones until stopped.
+        """Experimental: talk using the computer microphone and headphones.
 
         Args:
             channel: Preview panel, defaulting to this Camera's channel.
@@ -3777,15 +3784,14 @@ class Camera:
         )
 
     def listen_audio(self) -> CameraAudioStream:
-        """Open a receive-only LAN stream of encoded camera audio frames.
+        """Experimental: open a receive-only LAN stream of encoded audio frames.
 
         Requires the same saved key/auth pair as LAN video. Each call opens
         its own ordinary preview session; video is received and discarded.
         No cloud fallback, talk session, microphone, speaker or file is used.
         RTSP audio requires a separate `serve_rtsp(audio=True)` call; do not
         open both methods just to obtain A/V. MP4 capture includes supported audio.
-        Audio is not
-        implied by successful video playback; use `recv_frame(timeout=...)`.
+        Successful video does not imply audio; use `recv_frame(timeout=...)`.
 
         Returns:
             Opened handle with `recv_frame()` and `close()`. Prefer
@@ -3817,8 +3823,8 @@ class Camera:
         packet producer. Call `close()` when the stream is no longer needed, or
         use the returned object as a context manager.
         The default LAN source uses only the supplied IP/auth code/stream key.
-        The LAN handle also offers explicit start_talk()/stop_talk() with PC
-        audio from the same preview; serving RTSP alone never activates it.
+        The LAN handle also offers experimental start_talk()/stop_talk()
+        with PC audio. Serving RTSP alone never activates these features.
 
         Example:
             ```python

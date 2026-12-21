@@ -1,5 +1,6 @@
 """Value-free configuration diagnostics shared by installed commands."""
 
+from quii_helper.camera.connection.credentials import CameraStreamCredentials
 from quii_helper.config import AutonomousConfig
 from quii_helper.config.settings_loader import (
     CHANNEL_SETTINGS,
@@ -11,6 +12,18 @@ from quii_helper.support.errors import ConfigurationError
 
 class _PreflightError(ValueError):
     """An error whose message is safe to display on the CLI."""
+
+
+def _apply_saved_credentials(
+    config: AutonomousConfig,
+    saved: CameraStreamCredentials,
+    *,
+    use_stream_key: bool,
+) -> AutonomousConfig:
+    try:
+        return saved.lan_config(config, auth_only=not use_stream_key)
+    except ConfigurationError as exc:
+        raise _PreflightError(str(exc)) from None
 
 
 def _setting_problem(

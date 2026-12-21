@@ -8,24 +8,29 @@
 Start with [installation](setup.md#using-an-installed-package), then choose
 your task below. LAN-only is the default; cloud operations require explicit opt-in.
 
+**First video:** [find missing app settings](app-settings.md), then
+[get a key once](setup.md#first-run-fetch-and-save).
+Already have the JSON? [Watch locally](setup.md#later-runs-load-and-view-locally).
+
 ### Setup And Live Media
 
 | Your goal | Guide |
 | --- | --- |
 | Configure an existing application | [Environment settings](setup.md#environment-settings) and [library configuration](api.md#library-configuration). |
+| Build or upgrade an integration | [Core API](stability.md#what-applications-can-rely-on), [experimental interfaces](stability.md#experimental-interfaces) and [upgrade checklist](stability.md#upgrade-checklist). |
 | Check LAN settings without connecting | [Offline `doctor` command](setup.md#offline-lan-check). |
 | Capture an image or video | [Capture methods](api.md#capture-methods). |
 | Get a key for LAN media | [Cloud setup and bootstrap](setup.md#first-run-fetch-and-save). Skip this step if you already have a saved key/auth pair. |
 | Watch a live stream in VLC | [LAN settings and saved-file example](setup.md#later-runs-load-and-view-locally) or [Python RTSP API](api.md#rtsp-streaming). |
-| Inspect audio frames or send PCM | [Receive-only audio](api.md#receive-only-audio-experimental) and [LAN talk](api.md#lan-talk-experimental). |
-| Watch and talk from a computer | [Computer conversation](api.md#computer-conversation-experimental). Uses the same preview plus the optional audio extra, microphone and headphones. |
+| Inspect audio frames or send PCM | [Receive-only audio](audio.md#receive-only-audio-experimental) and [LAN talk](audio.md#lan-talk-experimental). |
+| Watch and talk from a computer | [Computer conversation](audio.md#computer-conversation-experimental). Uses the same preview plus the optional audio extra, microphone and headphones. |
 
 ### Archive And Events
 
 | Your goal | Guide |
 | --- | --- |
 | List or download saved files from a terminal | [Archive CLI](archive-cli.md): choose a JPEG/MP4 by number or use a JSON list in scripts. |
-| Download an archived picture or video from Python | [Archive API and protocol variants](api.md#archive-queries). See [device coverage](../COMPATIBILITY.md) for tested formats and firmware. |
+| Download an archived picture or video from Python | [Archive API and protocol variants](archive-api.md#archive-queries). See [device coverage](../COMPATIBILITY.md) for tested formats and firmware. |
 | Read incoming-call history | [Cloud history setup](setup.md#cloud-call-history). No stream key needed; not a live subscription. |
 | Watch local archive additions | [Local archive observation](setup.md#local-archive-observations). Requires a LAN host and CGI auth; additions are not confirmed calls. |
 
@@ -47,7 +52,7 @@ Run these from a configured checkout or extracted source distribution:
 | --- | --- | --- |
 | `python -m examples.call_events` | One cloud incoming-call history page via `get_cloud_call_events()`. | [Cloud account/app settings and assets](setup.md#cloud-call-history). |
 | `python -m examples.watch_call_events` | Poll cloud history every five seconds for three minutes, after a baseline. | Same cloud setup; each poll can create an alarm reader session. |
-| `python -m examples.watch_archive_events` | Observe new local archive pictures/videos with `watch_archive_events()`. | [LAN host and recording settings](setup.md#local-archive-observations); reuse `data/stream_credentials.json` from the LAN RTSP example. |
+| `python -m examples.watch_archive_events` | Observe new local archive pictures/videos with `watch_archive_events()`. | [LAN host and recording settings](setup.md#local-archive-observations); reuse `data/stream_credentials.json` and select the CGI channel with `CAMERA_CHANNEL`. |
 
 The library methods also work in an installed package; `examples` themselves
 are not installed by the wheel. See [API usage and limitations](api.md).

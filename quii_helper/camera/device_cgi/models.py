@@ -194,6 +194,7 @@ from quii_helper.device.cgi import (
 from quii_helper.device.cgi import (
     DeviceWifiNetwork as CameraDeviceWifiNetwork,
 )
+from quii_helper.support.device_result import CgiResult
 
 CameraDeviceProfileResponse = (
     CameraDeviceAllInfo
@@ -268,11 +269,11 @@ class CameraDeviceStreamProfile:
     quality: int | None = None
     audio_enabled: bool | None = None
     h264plus_enabled: bool | None = None
-    raw: dict[str, object] = field(default_factory=dict)
+    raw: dict[str, object] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)
-class CameraDeviceCommandStatus:
+class CameraDeviceCommandStatus(CgiResult):
     """Status of one read-only `/tdkcgi` command in a device profile.
 
     Attributes:

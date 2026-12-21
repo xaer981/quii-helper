@@ -11,7 +11,7 @@ from contextlib import nullcontext
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
-from unittest.mock import Mock, call, patch, sentinel
+from unittest.mock import Mock, call, patch
 from urllib.parse import unquote, urlsplit
 
 import black
@@ -23,7 +23,9 @@ from quii_helper import (
     Camera,
     CameraDeviceRecordFileInfo,
     CameraDeviceRecordListInfo,
+    CameraDeviceWifiListInfo,
     CameraStreamCredentials,
+    ConfigurationError,
     QuiiConnectionError,
     cli,
     load_config,
@@ -33,6 +35,7 @@ from quii_helper.config.validation import (
     REQUIRED_CAMERA_APP_FIELDS,
     validate_camera_app_config,
 )
+from tests.package.public_api import public_objects, root_exports
 from tests.package.test_bootstrap_cli import CLOUD_ENV
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,7 +46,9 @@ DOCUMENTS = sorted(
 PYTHON_BLOCK = re.compile(r"```python\s*\n(.*?)```", re.DOTALL)
 ENV_BLOCK = re.compile(r"```dotenv\s*\n(.*?)```", re.DOTALL)
 LINK = re.compile(r"(?<!!)\[[^\]\n]+\]\(([^)\s]+)\)")
-METHOD_ROW = re.compile(r"^\| `([a-z_]+\([^`]*\))` \|", re.MULTILINE)
+METHOD_ROW = re.compile(
+    r"^\| `([a-z_]+\([^`]*\))` \|.*? \| (.*)$", re.MULTILINE
+)
 
 
 class HtmlReferences(HTMLParser):
@@ -205,12 +210,54 @@ def test_readme_preserves_existing_navigation_anchors() -> None:
     } <= heading_ids(text)
 
 
+@pytest.mark.parametrize(
+    "original,guide,anchors",
+    [
+        (
+            "setup",
+            "app-settings",
+            (
+                "required-assets",
+                "finding-apk-constants",
+                "discovering-cloud-values",
+            ),
+        ),
+        (
+            "api",
+            "archive-api",
+            (
+                "archive-queries",
+                "local-archive-observations",
+                "archive-downloads-and-metadata",
+            ),
+        ),
+        (
+            "api",
+            "audio",
+            (
+                "receive-only-audio-experimental",
+                "lan-talk-experimental",
+                "computer-conversation-experimental",
+            ),
+        ),
+    ],
+)
+def test_split_guides_preserve_incoming_links(original, guide, anchors):
+    source = (ROOT / "docs" / f"{original}.md").read_text(encoding="utf-8")
+    assert set(anchors) <= heading_ids(source)
+    for anchor in anchors:
+        assert f"({guide}.md#{anchor})" in source
+
+
 def test_readme_quick_start_works_without_repository_examples() -> None:
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     quick_start = text.split("## Get Started", 1)[1].split(
         "## Choose The Source", 1
     )[0]
     assert "python -m pip install --upgrade quii-helper" in quick_start
+    assert "quii-helper bootstrap --output data/stream_credentials.json" in (
+        quick_start.split("<details>", 1)[0]
+    )
     assert "quii-helper doctor --credentials data/stream_credentials.json" in (
         quick_start
     )
@@ -265,8 +312,12 @@ def test_first_run_documents_all_required_cloud_settings(
     config = load_config(
         project_root=tmp_path,
         env={
-            name: "1" if name in numeric else "synthetic-value"
-            for name in values
+            name: (
+                value
+                if name.endswith("_URL")
+                else "1" if name in numeric else "synthetic-value"
+            )
+            for name, value in values.items()
         },
     )
     validate_runtime_config(config)
@@ -398,13 +449,7 @@ def test_later_run_documents_only_local_settings(
     saved = CameraStreamCredentials(
         "synthetic-device", "K" * 32, "synthetic-auth"
     )
-    camera = Camera(
-        config=config,
-        connection_mode="lan",
-        device_id=saved.device_id,
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
-    )
+    camera = Camera(config=saved.lan_config(config))
     assert camera.config.connection_mode == "lan"
     assert camera.config.device_host == "192.0.2.10"
     assert not camera.config.cloud_account
@@ -446,15 +491,13 @@ def test_documented_saved_key_rtsp_stays_lan_with_cloud_settings(
     blocks = PYTHON_BLOCK.findall(
         (ROOT / document).read_text(encoding="utf-8")
     )
-    source = next(
-        block
-        for block in blocks
-        if "CameraStreamCredentials.load(" in block
-        and "camera.serve_rtsp(" in block
-    )
+    sources = [block for block in blocks if "camera.serve_rtsp(" in block]
+    assert sources
     with (
         patch("quii_helper.load_config", return_value=config),
-        patch("quii_helper.CameraStreamCredentials.load", return_value=saved),
+        patch(
+            "quii_helper.CameraStreamCredentials.load", return_value=saved
+        ) as load,
         patch.object(Camera, "serve_rtsp", autospec=True) as serve,
         patch.object(
             Camera,
@@ -467,29 +510,129 @@ def test_documented_saved_key_rtsp_stays_lan_with_cloud_settings(
         ),
         patch("builtins.print"),
     ):
-        exec(compile(source, document, "exec"), {})
-    camera = serve.call_args.args[0]
-    assert camera.config.connection_mode == "lan"
-    assert camera.config.stream_key == saved.stream_key
-    assert camera.config.auth_code == saved.auth_code
-    assert camera.config.device_id == saved.device_id
+        for source in sources:
+            load.reset_mock()
+            serve.reset_mock()
+            exec(compile(source, document, "exec"), {})
+            load.assert_called_once_with("data/stream_credentials.json")
+            serve.assert_called_once()
+            camera = serve.call_args.args[0]
+            assert camera.config.connection_mode == "lan"
+            assert camera.config.stream_key == saved.stream_key
+            assert camera.config.auth_code == saved.auth_code
+            assert camera.config.device_id == saved.device_id
     assert config.connection_mode == "cloud"
 
 
+@pytest.mark.parametrize(
+    "document",
+    [
+        "README.md",
+        "docs/setup.md",
+        "docs/api.md",
+        "docs/audio.md",
+        "docs/archive-api.md",
+    ],
+)
+def test_saved_json_examples_reject_another_device(document: str) -> None:
+    source = next(
+        block
+        for block in PYTHON_BLOCK.findall(
+            (ROOT / document).read_text(encoding="utf-8")
+        )
+        if "CameraStreamCredentials.load(" in block
+    )
+    config = AutonomousConfig(device_id="configured-device")
+    saved = CameraStreamCredentials("other-device", "K" * 32, "test-auth")
+    with (
+        patch("quii_helper.load_config", return_value=config),
+        patch("quii_helper.CameraStreamCredentials.load", return_value=saved),
+        patch("quii_helper.Camera", autospec=True) as camera_cls,
+        pytest.raises(ConfigurationError, match="DEVICE_ID"),
+    ):
+        exec(compile(source, document, "exec"), {})
+    camera_cls.assert_not_called()
+
+
+@pytest.mark.parametrize("use_file", [False, True])
+def test_archive_guide_uses_selected_channel_and_local_auth(
+    use_file: bool,
+) -> None:
+    document = ROOT / "docs/archive-api.md"
+    section = document.read_text(encoding="utf-8").split(
+        "## Local Archive Observations", 1
+    )[1]
+    direct, from_file, poll = PYTHON_BLOCK.findall(section)[:3]
+    config = AutonomousConfig(
+        connection_mode="cloud",
+        device_host="192.0.2.10",
+        auth_code="configured-auth" if not use_file else "",
+        channel=2,
+    )
+    saved = CameraStreamCredentials("test-device", "K" * 32, "file-auth")
+    with (
+        patch("quii_helper.load_config", return_value=config),
+        patch(
+            "quii_helper.CameraStreamCredentials.load", return_value=saved
+        ) as load,
+        patch.object(
+            Camera, "watch_archive_events", autospec=True, return_value=()
+        ) as watch,
+    ):
+        source = (from_file if use_file else direct) + "\n" + poll
+        exec(compile(source, str(document), "exec"), {})
+    assert load.call_count == int(use_file)
+    watch.assert_called_once()
+    camera = watch.call_args.args[0]
+    assert watch.call_args.kwargs["channel_id"] == 2
+    assert camera.config.connection_mode == "lan"
+    assert not camera.config.stream_key
+    assert camera.config.auth_code == (
+        saved.auth_code if use_file else config.auth_code
+    )
+
+
+def test_experimental_interfaces_match_public_docstrings() -> None:
+    guide = (ROOT / "docs/stability.md").read_text(encoding="utf-8")
+    section = guide.split("## Experimental Interfaces\n", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    documented = {
+        name
+        for row in section.splitlines()
+        if row.startswith("| ")
+        for name in re.findall(r"`([\w.]+)(?:\(\))?`", row)
+    }
+    marked = {
+        name
+        for name, obj in public_objects(root_exports()).items()
+        if (inspect.getdoc(obj) or "").startswith("Experimental:")
+    }
+    assert documented
+    assert documented == marked
+
+
 def test_api_method_tables_match_camera_signatures() -> None:
-    text = (ROOT / "docs/api.md").read_text(encoding="utf-8")
+    text = "\n\n".join(
+        (ROOT / "docs" / name).read_text(encoding="utf-8")
+        for name in ("api.md", "audio.md", "archive-api.md")
+    )
     tables = re.findall(
         r"^\| Method \|.*?(?=\n\n|\Z)",
         text,
         re.MULTILINE | re.DOTALL,
     )
     documented: set[str] = set()
-    for signature in METHOD_ROW.findall("\n".join(tables)):
+    for signature, purpose in METHOD_ROW.findall("\n".join(tables)):
         call = ast.parse(signature, mode="eval").body
         assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
         name = call.func.id
         method = getattr(Camera, name, None)
         assert callable(method), f"documented Camera.{name} does not exist"
+        experimental = (inspect.getdoc(method) or "").startswith(
+            "Experimental:"
+        )
+        assert purpose.startswith("Experimental:") == experimental, name
         documented.add(name)
         if (
             call.args
@@ -526,6 +669,26 @@ def test_api_documents_every_constructor_parameter() -> None:
         ), f"missing Camera constructor option: {name}"
 
 
+def test_documented_device_error_matches_cli_example(capsys) -> None:
+    guide = (ROOT / "docs/api.md").read_text(encoding="utf-8")
+    source = next(
+        block
+        for block in PYTHON_BLOCK.findall(guide)
+        if "result = camera.get_wifi_list()" in block
+    )
+    camera = Mock(spec=Camera)
+    result = CameraDeviceWifiListInfo(error=-8)
+    camera.get_wifi_list.return_value = result
+    exec(compile(source, "docs/api.md", "exec"), {"camera": camera})
+    message = capsys.readouterr().out.strip()
+    assert message == "[-8] Account is inactive."
+    assert message in guide
+    error = result.error_info
+    assert error is not None
+    detail = f"Device error [{error.code}] {error.name}: {error.message}"
+    assert detail in (ROOT / "docs/archive-cli.md").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     "error,completed,record_count,failed",
     [
@@ -543,7 +706,7 @@ def test_archive_download_example_checks_status_before_downloading(
     source = next(
         block
         for block in PYTHON_BLOCK.findall(
-            (ROOT / "docs/api.md").read_text(encoding="utf-8")
+            (ROOT / "docs/archive-api.md").read_text(encoding="utf-8")
         )
         if "pictures = camera.list_record_files(" in block
     )
@@ -554,18 +717,25 @@ def test_archive_download_example_checks_status_before_downloading(
         for index in range(record_count)
     ]
     camera = Mock(spec=Camera)
+    camera.config = AutonomousConfig(channel=2)
     camera.list_record_files.return_value = CameraDeviceRecordListInfo(
         error=error, completed=completed, records=records
     )
+    reason = (
+        f"Device error [{error}] " if error else "Archive search incomplete"
+    )
     with (
-        pytest.raises(QuiiConnectionError, match="failed or incomplete")
+        pytest.raises(QuiiConnectionError, match=re.escape(reason))
         if failed
         else nullcontext()
     ):
-        exec(compile(source, "docs/api.md", "exec"), {"camera": camera})
+        exec(
+            compile(source, "docs/archive-api.md", "exec"), {"camera": camera}
+        )
     camera.list_record_files.assert_called_once_with(
         start_time="2026-10-29t00:00:00z",
         end_time="2026-10-29t23:59:59z",
+        channel_id=2,
         file_type="picture",
     )
     assert camera.download_record.call_args_list == (
@@ -583,7 +753,7 @@ def test_python_examples_use_mocked_public_api(
     with (
         patch("quii_helper.Camera", autospec=True) as camera_cls,
         patch("quii_helper.CameraStreamCredentials", autospec=True),
-        patch("quii_helper.load_config", return_value=sentinel.config),
+        patch("quii_helper.load_config", return_value=AutonomousConfig()),
         patch(
             "dotenv.dotenv_values",
             side_effect=AssertionError("private env read"),
@@ -595,6 +765,7 @@ def test_python_examples_use_mocked_public_api(
         patch("loguru.logger.enable"),
         patch("builtins.print"),
     ):
+        camera_cls.return_value.config = AutonomousConfig(channel=2)
         camera_cls.return_value.list_record_files.return_value = (
             CameraDeviceRecordListInfo(error=0, completed=True)
         )

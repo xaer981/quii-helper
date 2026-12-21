@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -15,4 +15,4 @@ class CloudDeviceListEntry:
     from_share: bool | None
     share_mode: str
     password_expired: bool | None
-    transparent_basedata: str
+    transparent_basedata: str = field(repr=False)

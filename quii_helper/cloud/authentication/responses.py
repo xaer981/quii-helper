@@ -1,20 +1,46 @@
+import re
 import xml.etree.ElementTree as ET
 
 from quii_helper.support.errors import QuiiConnectionError
 
 
+def _success_header(root: ET.Element, operation: str) -> ET.Element:
+    headers = root.findall("header")
+    if len(headers) != 1:
+        raise QuiiConnectionError(f"{operation} requires one response header")
+    header = headers[0]
+    results = header.findall("result")
+    if len(results) != 1 or len(results[0]):
+        raise QuiiConnectionError(f"{operation} requires one result")
+    result = (results[0].text or "").strip()
+    if not re.fullmatch(r"-?[0-9]{1,10}", result):
+        raise QuiiConnectionError(f"{operation} returned an invalid result")
+    if result != "0":
+        raise QuiiConnectionError(f"{operation} result: {result}")
+    return header
+
+
 def parse_login_response(root: ET.Element, raw: str) -> dict[str, str]:
-    header = root.find("./header")
-    if header is None:
-        raise QuiiConnectionError("login response header not found")
-
-    result = (header.findtext("result") or "").strip()
-    if result and result != "0":
-        raise QuiiConnectionError(f"cloud login result: {result}")
-
-    session_id = (
-        header.findtext("./session/id") or header.findtext("session") or ""
-    ).strip()
+    header = _success_header(root, "cloud login")
+    sessions = header.findall("session")
+    if len(sessions) != 1:
+        raise QuiiConnectionError("cloud login requires one session")
+    session = sessions[0]
+    if len(session):
+        ids = session.findall("id")
+        if (
+            len(ids) != 1
+            or len(ids[0])
+            or (session.text or "").strip()
+            or any((child.tail or "").strip() for child in session)
+        ):
+            raise QuiiConnectionError(
+                "cloud login returned an invalid session"
+            )
+        session = ids[0]
+    session_id = (session.text or "").strip()
+    if not session_id:
+        raise QuiiConnectionError("cloud login returned no session id")
     return {
         "session_id": session_id,
         "account_id": (root.findtext("./content/account-id") or "").strip(),
@@ -24,23 +50,34 @@ def parse_login_response(root: ET.Element, raw: str) -> dict[str, str]:
     }
 
 
-def parse_device_token_response(root: ET.Element, raw: str) -> dict[str, str]:
-    header = root.find("./header")
-    if header is None:
-        raise QuiiConnectionError("device-token response header not found")
-
-    result = (header.findtext("result") or "").strip()
-    if result and result != "0":
-        raise QuiiConnectionError(f"device-token result: {result}")
-
-    content = root.find("./content")
-    if content is None:
+def parse_device_token_response(
+    root: ET.Element, raw: str, *, expected_device_id: str | None = None
+) -> dict[str, str]:
+    _success_header(root, "device-token")
+    contents = root.findall("content")
+    if not contents:
         raise QuiiConnectionError("device-token response content not found")
+    if len(contents) != 1:
+        raise QuiiConnectionError("ambiguous device-token response content")
+    content = contents[0]
+    identities = [
+        node
+        for node in content
+        if node.tag in ("deviceid", "device-id", "deviceId")
+    ]
+    device_id = ""
+    # Some servers omit the echo entirely. An explicit identity must match.
+    if identities:
+        device_id = (identities[0].text or "").strip()
+        if len(identities) != 1 or len(identities[0]) or not device_id:
+            raise QuiiConnectionError("invalid device-token device id")
+        if expected_device_id is not None and device_id != expected_device_id:
+            raise QuiiConnectionError(
+                "cloud token identifies a different device"
+            )
 
     return {
-        "device_id": (
-            content.findtext("deviceid") or content.findtext("device-id") or ""
-        ).strip(),
+        "device_id": device_id,
         "channel_num": (
             content.findtext("channelNum")
             or content.findtext("channel-num")

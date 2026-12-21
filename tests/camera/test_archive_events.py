@@ -303,8 +303,13 @@ def test_failed_queries_are_not_empty_results(watcher, phase, failure) -> None:
         "transport": QuiiConnectionError("transport error"),
     }[failure]
     read.side_effect = ([page()] if phase == "later" else []) + [result]
-    with pytest.raises(QuiiConnectionError):
+    with pytest.raises(QuiiConnectionError) as caught:
         list(camera.watch_archive_events(**VIDEO_WINDOW))
+    if failure == "device":
+        assert "error=-1" in str(caught.value)
+        assert "CGI_FAIL: Generic CGI command failure." in str(caught.value)
+    else:
+        assert "CGI_FAIL" not in str(caught.value)
     assert read.call_count == (2 if phase == "later" else 1)
     assert len(clock.sleeps) == (1 if phase == "later" else 0)
 
@@ -648,7 +653,10 @@ def archive_example(monkeypatch):
         "load_config",
         Mock(
             return_value=AutonomousConfig(
-                connection_mode="cloud", auth_code="different-env-auth"
+                connection_mode="cloud",
+                auth_code="different-env-auth",
+                channel=2,
+                stream_key="O" * 32,
             )
         ),
     )
@@ -676,6 +684,7 @@ def test_example_reads_only_archive_and_omits_private_fields(
     camera.watch_archive_events.assert_called_once_with(
         start_time="2026-11-10 12:00:00",
         end_time="2026-11-10 12:09:00",
+        channel_id=2,
         file_type="all",
         interval_seconds=5,
         duration_seconds=180,
@@ -683,12 +692,12 @@ def test_example_reads_only_archive_and_omits_private_fields(
     example.CameraStreamCredentials.load.assert_called_once_with(
         "data/stream_credentials.json"
     )
-    example.Camera.assert_called_once_with(
-        config=example.load_config.return_value,
-        connection_mode="lan",
-        device_id="saved-device",
-        auth_code="saved-auth",
-    )
+    example.Camera.assert_called_once()
+    config = example.Camera.call_args.kwargs["config"]
+    assert config.connection_mode == "lan"
+    assert config.device_id == "saved-device"
+    assert config.auth_code == "saved-auth"
+    assert not config.stream_key
     output = capsys.readouterr().out
     assert "private" not in output
     assert "saved-auth" not in output
@@ -743,6 +752,7 @@ def test_example_retries_invalid_clock_input(
     camera.watch_archive_events.assert_called_once_with(
         start_time="2026-11-10 12:00:00",
         end_time="2026-11-10 12:09:00",
+        channel_id=2,
         file_type="all",
         interval_seconds=5,
         duration_seconds=180,

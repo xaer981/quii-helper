@@ -136,11 +136,14 @@ def test_mqtt_credentials_forward_the_selected_asset_directory(
     )
 
 
+@pytest.mark.parametrize("tls_verify", [True, False])
 def test_mqtt_bootstrap_uses_its_own_camera_assets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    tls_verify: bool,
 ) -> None:
     config = AutonomousConfig(
+        tls_verify=tls_verify,
         assets_dir=tmp_path,
         client_id="test-client",
         ust_address="mqtts://broker.example:8883",
@@ -158,3 +161,7 @@ def test_mqtt_bootstrap_uses_its_own_camera_assets(
     assert client.tls_set.call_args.kwargs["ca_certs"] == str(
         tmp_path / "ca.pem"
     )
+    client.tls_insecure_set.assert_called_once_with(not tls_verify)
+    calls = [call[0] for call in client.method_calls]
+    assert calls.index("tls_set") < calls.index("tls_insecure_set")
+    assert calls.index("tls_insecure_set") < calls.index("connect")

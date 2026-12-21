@@ -442,7 +442,7 @@ def test_call_history_decodes_gzip_at_the_original_alarm_endpoint(
 
 
 @pytest.mark.parametrize(
-    "failure", ["global", "entry", "missing", "empty_url", "url"]
+    "failure", ["global", "entry", "missing", "empty_url", "http", "url"]
 )
 def test_discovery_failure_never_falls_back_to_another_host(
     config: AutonomousConfig, cloud: dict[str, Mock], failure: str
@@ -458,6 +458,8 @@ def test_discovery_failure_never_falls_back_to_another_host(
     elif failure == "empty_url":
         response.servers[0].query_result = 1
         response.servers[0].url = ""
+    elif failure == "http":
+        response.servers[0].url = "http://alarm.example"
     else:
         response.servers[0].url = "file:///private"
     with pytest.raises(QuiiConnectionError):

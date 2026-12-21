@@ -6,6 +6,7 @@ from quii_helper.protocols.tcp.probes.candidates import (
     QuiiCredentialCandidate,
     QuiiStreamCombo,
 )
+from quii_helper.support.redaction import REDACTED
 
 
 def build_tcp_probe_config_summary(
@@ -54,7 +55,7 @@ def _example_url(
         return ""
     return build_quii_live_url(
         credential_candidates[0].username,
-        credential_candidates[0].password,
+        REDACTED,
         probe_host,
         probe_port,
         channel=combo_candidates[0].channel,

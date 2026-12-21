@@ -10,9 +10,11 @@ Raw responses are unredacted and may contain private device/account data.
 from dataclasses import dataclass, field
 from typing import Any
 
+from quii_helper.support.device_result import CgiResult
+
 
 @dataclass(frozen=True)
-class DeviceJsonCgiResponse:
+class DeviceJsonCgiResponse(CgiResult):
     """Raw parsed JSON `/tdkcgi` response.
 
     Attributes:
@@ -24,8 +26,8 @@ class DeviceJsonCgiResponse:
 
     command: str
     error: int
-    content: dict[str, Any]
-    raw: dict[str, Any]
+    content: dict[str, Any] = field(repr=False)
+    raw: dict[str, Any] = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -44,7 +46,7 @@ class DeviceAudioVolumeRange:
 
 
 @dataclass(frozen=True)
-class DeviceAudioVolumeInfo:
+class DeviceAudioVolumeInfo(CgiResult):
     """Audio output volume reported by `get.audio.outvolume`.
 
     Attributes:
@@ -61,7 +63,7 @@ class DeviceAudioVolumeInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAudioSessionInfo:
+class DeviceAudioSessionInfo(CgiResult):
     """Audio file session reported by JSON `get.audio.session`.
 
     Attributes:
@@ -72,7 +74,7 @@ class DeviceAudioSessionInfo:
     """
 
     error: int
-    session: str = ""
+    session: str = field(default="", repr=False)
     file_id: str = ""
     raw: DeviceJsonCgiResponse | None = None
 
@@ -173,7 +175,7 @@ class DeviceAlarmChannelDetailInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmDetailInfo:
+class DeviceAlarmDetailInfo(CgiResult):
     """Alarm detail configuration reported by JSON `get.alarm.detailInfo`.
 
     Attributes:
@@ -190,7 +192,7 @@ class DeviceAlarmDetailInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmStatusInfo:
+class DeviceAlarmStatusInfo(CgiResult):
     """Alarm status reported by custom JSON `get.alarm.status`.
 
     Attributes:
@@ -207,7 +209,7 @@ class DeviceAlarmStatusInfo:
 
 
 @dataclass(frozen=True)
-class DeviceHardwareInfo:
+class DeviceHardwareInfo(CgiResult):
     """Battery and charge state reported by JSON `getHWInfo`.
 
     Attributes:
@@ -261,7 +263,7 @@ class DeviceLightRoomInfo:
 
 
 @dataclass(frozen=True)
-class DeviceLightInfo:
+class DeviceLightInfo(CgiResult):
     """Room light state reported by JSON `get.light.info`.
 
     Attributes:
@@ -308,7 +310,7 @@ class DevicePirScheduleDayInfo:
 
 
 @dataclass(frozen=True)
-class DevicePirConfigInfo:
+class DevicePirConfigInfo(CgiResult):
     """PIR sensor configuration reported by JSON `getPIRCfg`.
 
     Attributes:
@@ -363,7 +365,7 @@ class DeviceThirdPartyPushScheduleDayInfo:
 
 
 @dataclass(frozen=True)
-class DeviceThirdPartyPushInfo:
+class DeviceThirdPartyPushInfo(CgiResult):
     """Third-party alarm push settings from JSON `get.thirdpartypush.info`.
 
     Attributes:
@@ -380,7 +382,7 @@ class DeviceThirdPartyPushInfo:
     """
 
     error: int
-    account: str = ""
+    account: str = field(default="", repr=False)
     area_code: str = ""
     push_enabled: bool | None = None
     third_party_type: int | None = None
@@ -394,7 +396,7 @@ class DeviceThirdPartyPushInfo:
 
 
 @dataclass(frozen=True)
-class DeviceJsonFpsModeInfo:
+class DeviceJsonFpsModeInfo(CgiResult):
     """FPS mode reported by JSON `get.fps.mode`.
 
     Attributes:
@@ -409,7 +411,7 @@ class DeviceJsonFpsModeInfo:
 
 
 @dataclass(frozen=True)
-class DeviceBabysitterStateInfo:
+class DeviceBabysitterStateInfo(CgiResult):
     """Babysitter mode state reported by `get.babysitter`.
 
     Attributes:
@@ -454,7 +456,7 @@ class DeviceLockInfo:
 
 
 @dataclass(frozen=True)
-class DeviceLockStatusInfo:
+class DeviceLockStatusInfo(CgiResult):
     """Lock configuration/status reported by `get.lock.status`.
 
     Attributes:
@@ -469,7 +471,7 @@ class DeviceLockStatusInfo:
 
 
 @dataclass(frozen=True)
-class DeviceCityCoordinateInfo:
+class DeviceCityCoordinateInfo(CgiResult):
     """City coordinates and sun times from JSON `get.city.coordinate`.
 
     Attributes:
@@ -509,7 +511,7 @@ class DeviceFloodlightInfo:
 
 
 @dataclass(frozen=True)
-class DeviceFloodlightSwitchInfo:
+class DeviceFloodlightSwitchInfo(CgiResult):
     """Floodlight switch state reported by `get.floodlight.switch`.
 
     Attributes:
@@ -571,7 +573,7 @@ class DeviceFloodlightScheduleDayInfo:
 
 
 @dataclass(frozen=True)
-class DeviceFloodlightScheduleInfo:
+class DeviceFloodlightScheduleInfo(CgiResult):
     """Floodlight schedule reported by JSON `get.floodlight.schedule`.
 
     Attributes:
@@ -603,7 +605,7 @@ class DeviceVoiceFileInfo:
 
 
 @dataclass(frozen=True)
-class DeviceVoiceMessageInfo:
+class DeviceVoiceMessageInfo(CgiResult):
     """Voice-message settings reported by `get.voice.message`.
 
     Attributes:
@@ -673,7 +675,7 @@ class DeviceSmartSwitchRoomInfo:
 
 
 @dataclass(frozen=True)
-class DeviceSmartSwitchInfo:
+class DeviceSmartSwitchInfo(CgiResult):
     """Smart-switch topology reported by JSON `get.smartswitch.info`.
 
     Attributes:

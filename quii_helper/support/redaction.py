@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import re
+import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from typing import Any
 
@@ -11,31 +11,25 @@ REDACTED = "[REDACTED]"
 
 _SENSITIVE_KEYS = {
     "account",
-    "auth-code",
-    "auth_code",
-    "authorization",
-    "client-id",
-    "client_id",
-    "cookie",
-    "data-encode-key",
-    "data_encode_key",
-    "stream-key",
-    "stream_key",
-    "dynamic-password",
-    "dynamic_password",
-    "password",
+    "cloudaccount",
+    "username",
+    "usr",
+    "usrkey",
+    "pwd",
+    "uri",
+    "clientid",
+    "dataencodekey",
+    "key",
+    "tdc",
+    "qrcode",
+    "url",
+    "rtspurl",
+    "location",
+    "param",
+    "streamkey",
     "recordresurl",
     "recordsubresurl",
-    "set-cookie",
-    "session-id",
-    "session",
-    "session_id",
-    "token",
-    "transparent-basedata",
-    "transparent_basedata",
-}
-_NORMALIZED_SENSITIVE_KEYS = {
-    item.replace("_", "-") for item in _SENSITIVE_KEYS
+    "transparentbasedata",
 }
 _SENSITIVE_KEY_FRAGMENTS = (
     "auth",
@@ -57,18 +51,32 @@ def redact_mapping(values: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def redact_xml_text(value: str) -> str:
-    """Redact sensitive XML element bodies in a debug string."""
-
-    redacted = value
-    for key in _SENSITIVE_KEYS:
-        tag = re.escape(key)
-        redacted = re.sub(
-            rf"(<{tag}\b[^>]*>)(.*?)(</{tag}>)",
-            rf"\1{REDACTED}\3",
-            redacted,
-            flags=re.IGNORECASE | re.DOTALL,
+    """Redact XML fields and attributes; never echo an unparseable body."""
+    try:
+        # Diagnostics can also contain sibling header/content fragments.
+        document = value.lstrip().startswith("<?xml")
+        root = ET.fromstring(value if document else f"<debug>{value}</debug>")
+        if not document and (
+            not len(root)
+            or (root.text or "").strip()
+            or any((child.tail or "").strip() for child in root)
+        ):
+            return REDACTED
+        for node in root.iter():
+            if _is_sensitive_key(node.tag):
+                node.clear()
+                node.text = REDACTED
+                continue
+            for name in node.attrib:
+                if _is_sensitive_key(name):
+                    node.set(name, REDACTED)
+        if document:
+            return ET.tostring(root, encoding="unicode")
+        return "".join(
+            ET.tostring(child, encoding="unicode") for child in root
         )
-    return redacted
+    except (ET.ParseError, ValueError, RecursionError):
+        return REDACTED
 
 
 def redact_json_text(value: str) -> str:
@@ -76,9 +84,11 @@ def redact_json_text(value: str) -> str:
 
     try:
         parsed = json.loads(value)
-    except json.JSONDecodeError:
-        return value
-    return json.dumps(_redact_json_value(parsed), ensure_ascii=False)
+        if not isinstance(parsed, (dict, list)):
+            return REDACTED
+        return json.dumps(_redact_json_value(parsed), ensure_ascii=False)
+    except (ValueError, RecursionError):
+        return REDACTED
 
 
 def _redact_json_value(value: object) -> object:
@@ -97,7 +107,13 @@ def _redact_json_value(value: object) -> object:
 
 
 def _is_sensitive_key(key: str) -> bool:
-    normalized = key.strip().lower().replace("_", "-")
-    return normalized in _NORMALIZED_SENSITIVE_KEYS or any(
+    normalized = (
+        key.rsplit("}", 1)[-1]
+        .strip()
+        .lower()
+        .replace("_", "")
+        .replace("-", "")
+    )
+    return normalized in _SENSITIVE_KEYS or any(
         fragment in normalized for fragment in _SENSITIVE_KEY_FRAGMENTS
     )

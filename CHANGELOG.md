@@ -2,8 +2,95 @@
 
 All notable changes will be documented in this file.
 
-This project follows a pre-`1.0` release model while the public API is still
-being stabilized.
+## Unreleased
+
+- Device results keep their integer `error` and now expose `success` and
+  `error_info`. For nonzero codes, the immutable `DeviceErrorInfo` provides
+  the code, command-specific name and message without changing result fields.
+- Archive CLI searches and the archive watcher distinguish device rejection
+  from incomplete results and include command-specific error details.
+
+## 1.0.0 - 2026-12-17
+
+The first stable release defines the [core API](docs/stability.md#what-applications-can-rely-on)
+for `1.x`. It changes the compatibility policy, not how the library connects
+to a device.
+
+### Compatibility
+
+- The core covers the documented Python API, CLI options and exit codes,
+  configuration, and versioned credential and archive JSON. Breaking changes
+  to the core require a major release. See the [change policy](docs/stability.md#change-policy)
+  for deprecation and safety exceptions.
+- RTSP and MP4 audio are core. Standalone audio sessions, two-way talk,
+  cloud call history and the Python archive transfer API remain
+  [experimental](docs/stability.md#experimental-interfaces).
+- New offline checks compare Python signatures, defaults, model fields,
+  exception bases, CLI options and saved files with the 0.10.0 release.
+
+### Upgrade Notes
+
+- No application code or configuration changes are required when upgrading
+  from 0.10.0. Keep your saved credentials and archive lists. The upgrade
+  does not require a new cloud login.
+- If you use experimental interfaces, pin a tested version and review the
+  [upgrade checklist](docs/stability.md#upgrade-checklist) before updating.
+
+## 0.10.0 - 2026-12-16
+
+Reuse saved LAN credentials consistently across Python and the CLI. This
+release also protects existing raw recordings and tightens validation of
+cloud connections and device replies.
+
+### Added
+
+- `CameraStreamCredentials.lan_config(config, auth_only=False)` builds a LAN
+  copy of your settings without a network request. Set `auth_only=True` to
+  use local CGI without passing a stream key.
+- Separate guides for [app settings](docs/app-settings.md),
+  [audio and conversation](docs/audio.md) and the [archive API](docs/archive-api.md).
+  Existing reference links still lead to the relevant guides.
+
+### Security
+
+- Require final HTTPS endpoints for cloud HTTP calls and refuse redirects.
+  Reject ambiguous login/session results and device tokens identifying a
+  different device. Local CGI keeps its own HTTP/HTTPS selection.
+- Honor the configured TLS policy in `quii_helper.main` and verify the
+  cloud/P2P MQTT broker hostname by default.
+- Mask credentials, service discovery parameters and MQTT user keys in
+  diagnostics and model representations. Raw fields remain available to
+  applications and must still be kept private.
+
+### Fixed
+
+- Ignore unrelated MQTT replies, conflicting session identifiers and short
+  UDP probe packets during cloud/P2P setup. Respect the remaining timeout
+  when waiting for MQTT messages and active handshake packets.
+- Reject missing, malformed or ambiguous XML and JSON CGI status codes instead of
+  treating them as successful device or archive reads.
+- Preserve existing raw H.264 siblings when saving media. Resolve explicit
+  capture paths from the working directory and reject incompatible suffixes
+  or invalid archive page limits before device I/O.
+- Reject mismatched `DEVICE_ID` and saved credentials in `doctor` and `rtsp`
+  before starting a connection, consistent with the archive CLI and Python
+  examples that load saved credentials.
+- Pass the configured `CAMERA_CHANNEL` to the archive watcher example instead
+  of always querying channel 1. The API default remains unchanged.
+
+### Upgrade Notes
+
+- No public API was removed. Existing credential files and archive list
+  exports need no conversion. Check the device ID and LAN address before
+  reusing a file. Upgrading alone does not require another cloud login.
+- Use final HTTPS URLs without embedded credentials, query strings or
+  fragments for `CLOUD_AUTH_URL` and `CLOUD_SERVICE_URL`. Disabling certificate
+  verification does not enable HTTP or redirects.
+- Check [capture paths](docs/api.md#paths-and-output) if your application
+  supplies relative filenames. Use `.jpg` for snapshots and `.mp4` for video.
+  Explicit output files can still be replaced.
+- Review the [upgrade checklist](docs/stability.md#upgrade-checklist) before
+  updating integrations that import internal modules.
 
 ## 0.9.0 - 2026-11-27
 

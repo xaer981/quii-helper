@@ -382,6 +382,66 @@ def encoded_frame():
     ).stdout
 
 
+def test_automatic_raw_capture_keeps_timestamp_without_reservation(tmp_path):
+    frame = _cpacket(ANNEXB, fps_raw=80, width=64, height=48)
+    with local_camera([media(frame)]) as (port, _):
+        result = camera_for(port, tmp_path).capture(
+            duration_seconds=0.1, render_snapshot=False, render_video=False
+        )
+    (raw,) = tmp_path.glob("??-??-????_??-??-??.h264")
+    assert str(raw) == result.summary["media_result"]["stream_path"]
+    assert raw.read_bytes() == ANNEXB
+    assert list(tmp_path.iterdir()) == [raw]
+
+
+@pytest.mark.parametrize("suffix", [".jpg", ".mp4"])
+def test_capture_preserves_existing_raw_sibling(
+    tmp_path, encoded_frame, suffix, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    original = tmp_path / "hall.h264"
+    original.write_bytes(b"existing capture")
+    frame = _cpacket(encoded_frame, fps_raw=80, width=64, height=48)
+    with local_camera([media(frame * 10)]) as (port, _):
+        camera = camera_for(port, tmp_path / "data")
+        result = camera.capture(
+            duration_seconds=0.25,
+            output_path="hall" + suffix,
+            render_snapshot=suffix == ".jpg",
+            render_video=suffix == ".mp4",
+        )
+    output = (
+        result.require_snapshot()
+        if suffix == ".jpg"
+        else result.require_video()
+    )
+    assert output == tmp_path / ("hall" + suffix)
+    assert output.stat().st_size
+    assert original.read_bytes() == b"existing capture"
+    assert list(tmp_path.glob("*.h264")) == [original]
+
+
+@pytest.mark.parametrize(
+    "path,snapshot,video",
+    [
+        ("clip.txt", True, True),
+        ("clip.mp4", True, False),
+        ("clip.jpg", False, True),
+    ],
+)
+def test_capture_checks_suffix_before_connecting(
+    tmp_path, monkeypatch, path, snapshot, video
+):
+    camera = camera_for(1, tmp_path)
+    monkeypatch.setattr(
+        camera, "_capture_summary", lambda **kw: pytest.fail("capture started")
+    )
+    with pytest.raises(ValueError, match="output_path"):
+        camera.capture(
+            output_path=path, render_snapshot=snapshot, render_video=video
+        )
+
+
 def test_real_tcp_to_jpeg_and_mp4_preserves_source_fps(
     tmp_path, encoded_frame
 ):

@@ -26,8 +26,8 @@ class DeviceCgiProbeRunner:
     def try_mode(self, name: str, **kwargs: Any) -> bool:
         logger.debug("=== {} ===", name)
         try:
-            secret = request_streamkey(debug=True, **kwargs)
-            logger.debug("SUCCESS: {}", secret)
+            request_streamkey(debug=True, **kwargs)
+            logger.debug("Stream key request succeeded")
             return True
         except Exception as exc:
             logger.debug("FAILED: {}", exc)

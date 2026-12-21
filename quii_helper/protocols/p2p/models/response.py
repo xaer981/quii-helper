@@ -49,8 +49,8 @@ class ParsedSubDeviceState:
     unregistered: list[str] = field(default_factory=list)
     online: list[str] = field(default_factory=list)
     offline: list[str] = field(default_factory=list)
-    usrkey: str | None = None
-    raw: dict[str, Any] = field(default_factory=dict)
+    usrkey: str | None = field(default=None, repr=False)
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)

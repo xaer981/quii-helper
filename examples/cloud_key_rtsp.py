@@ -27,13 +27,7 @@ def main() -> None:
     print(f"Streaming credentials saved: {saved_path}")
 
     saved = CameraStreamCredentials.load(saved_path)
-    camera = Camera(
-        config=config,
-        connection_mode="lan",
-        device_id=saved.device_id,
-        stream_key=saved.stream_key,
-        auth_code=saved.auth_code,
-    )
+    camera = Camera(config=saved.lan_config(config))
     try:
         with camera.serve_rtsp(port=8554) as stream:
             stream.wait()

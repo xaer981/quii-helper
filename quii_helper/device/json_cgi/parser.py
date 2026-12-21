@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from quii_helper.device.http.json import json_cgi_status
 from quii_helper.device.json_cgi.models import (
     DeviceAlarmChannelDetailInfo,
     DeviceAlarmDetailInfo,
@@ -84,11 +85,12 @@ def parse_json_cgi_response(
 ) -> DeviceJsonCgiResponse:
     """Parse a native JSON CGI response envelope."""
 
+    status = json_cgi_status(raw)
     body = _as_dict(raw.get("body"))
     content = _as_dict(body.get("content"))
     return DeviceJsonCgiResponse(
         command=command,
-        error=_to_int(body.get("error"), default=-1) or 0,
+        error=status,
         content=content,
         raw=raw,
     )

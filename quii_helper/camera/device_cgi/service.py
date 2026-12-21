@@ -1,6 +1,6 @@
 """Camera-level read-only device CGI service."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from quii_helper.camera.device_cgi.models import (
     CameraDeviceProfile,
@@ -116,7 +116,7 @@ class DeviceCgiEndpoint:
     host: str
     port: int = DEFAULT_CGI_HTTP_PORT
     scheme: str = "http"
-    auth_code: str = ""
+    auth_code: str = field(default="", repr=False)
     verify_tls: bool = True
     debug: bool = False
 
@@ -136,8 +136,8 @@ def resolve_device_cgi_endpoint(
     if not host:
         raise ConfigurationError(
             "CAMERA_DEVICE_HOST is required for local /tdkcgi "
-            "requests; set CAMERA_DEVICE_HOST in .env or pass "
-            "device_host=... to Camera(...)"
+            "requests; use Camera(config=load_config()) for .env "
+            "or pass device_host=... to Camera(...)"
         )
     resolved_auth_code = auth_code
     if resolved_auth_code is None:
@@ -145,8 +145,8 @@ def resolve_device_cgi_endpoint(
     if not resolved_auth_code:
         raise ConfigurationError(
             "AUTH_CODE is required for local /tdkcgi requests; "
-            "set AUTH_CODE in .env, pass auth_code=... to Camera(...), or "
-            "pass auth_code=... to this method"
+            "use Camera(config=load_config()) for .env or pass "
+            "auth_code=... to Camera(...) or this method"
         )
     return DeviceCgiEndpoint(
         host=host,
@@ -702,8 +702,12 @@ def fetch_record_list_info(
 ) -> DeviceRecordListInfo:
     """Fetch archive records via the native session/message CGI sequence."""
 
-    if max_pages < 1:
-        raise ValueError("max_pages must be greater than 0")
+    if (
+        isinstance(max_pages, bool)
+        or not isinstance(max_pages, int)
+        or max_pages < 1
+    ):
+        raise ConfigurationError("max_pages must be a positive integer")
 
     session = fetch_record_session_info(
         endpoint,

@@ -31,6 +31,7 @@ from tests.protocols.tcp.test_archive_download import JPEG, cpacket, peer
 from tests.protocols.tcp.test_lan_session import KEY, command, media
 
 HOST = "192.0.2.10"
+BASELINE = Path(__file__).resolve().with_name("compat") / "0.10.0"
 NAME = "1_2026-11-27-12-0-0_2026-11-27-12-0-1_0_0_0_0_1_0_0"
 TIME = "2026-11-27t12:00:00z"
 LIST = [
@@ -115,6 +116,91 @@ def exported(entries):
         assert cli.main(LIST) == 0
         listing.assert_called_once()
     return Path("records.json")
+
+
+@pytest.mark.parametrize(
+    ("index", "output"), [(1, "photo.jpg"), (2, "clip.mp4")]
+)
+def test_download_reads_released_archive_and_pair(
+    index, output, entries, monkeypatch
+):
+    monkeypatch.delenv("AUTH_CODE")
+    monkeypatch.delenv("STREAM_KEY")
+    args = [
+        "archive",
+        "download",
+        "--credentials",
+        str(BASELINE / "credentials.json"),
+        "--from-list",
+        str(BASELINE / "archive.json"),
+        "--index",
+        str(index),
+        "--output",
+        output,
+    ]
+    with (
+        patch.object(Camera, "list_record_files") as listing,
+        patch.object(
+            Camera, "download_record", autospec=True, return_value=b"synthetic"
+        ) as fetch,
+    ):
+        assert cli.main(args) == 0
+    listing.assert_not_called()
+    fetch.assert_called_once()
+    camera, record = fetch.call_args.args
+    assert camera.config.device_id == "synthetic-device"
+    assert camera.config.auth_code == "synthetic-auth"
+    assert camera.config.stream_key == "A" * 32
+    expected = entries[index - 1]
+    assert record.file_name == expected.file_name
+    assert record.file_type == expected.file_type
+    assert record.start_time == expected.start_time
+    assert record.frame_rate == expected.frame_rate
+    assert record.picture_index == expected.picture_index
+    assert fetch.call_args.kwargs == {"timeout": 30.0, "max_bytes": 16777216}
+    assert Path(output).read_bytes() == b"synthetic"
+
+
+def _canonical_json(text):
+    # Comparing decoded dicts directly treats true, 1 and 1.0 as equal.
+    return json.dumps(json.loads(text), sort_keys=True, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    ("original", "changed"),
+    [
+        ('{"version":1}', '{"version":true}'),
+        ('{"query":{"channel_id":1}}', '{"query":{"channel_id":true}}'),
+        (
+            '{"records":[{"frame_rate":15}]}',
+            '{"records":[{"frame_rate":15.0}]}',
+        ),
+    ],
+)
+def test_json_contract_detects_type_changes(original, changed):
+    assert _canonical_json(original) != _canonical_json(changed)
+
+
+def test_json_contract_ignores_formatting_and_key_order():
+    assert _canonical_json('{"b": 2, "a": 1}') == _canonical_json(
+        '{"a":1,"b":2}'
+    )
+
+
+def test_writers_match_released_json(entries, capsys):
+    pair = CameraStreamCredentials(
+        "synthetic-device", "A" * 32, "synthetic-auth"
+    )
+    path = pair.save("pair.json")
+    assert _canonical_json(path.read_text("utf-8")) == _canonical_json(
+        (BASELINE / "credentials.json").read_text("utf-8")
+    )
+    page = CameraDeviceRecordListInfo(error=0, completed=True, records=entries)
+    with patch.object(Camera, "list_record_files", return_value=page):
+        assert cli.main(LIST + ["--credentials", str(path), "--json"]) == 0
+    expected = _canonical_json((BASELINE / "archive.json").read_text("utf-8"))
+    assert _canonical_json(capsys.readouterr().out) == expected
+    assert _canonical_json(Path("records.json").read_text("utf-8")) == expected
 
 
 def test_download_uses_saved_order_and_configured_tcp_not_cgi(
@@ -327,6 +413,8 @@ def test_racing_output_is_not_replaced_and_temp_is_removed(
 
 
 def test_help_and_documented_command(exported, monkeypatch, capsys):
+    Path("data").mkdir()
+    exported.rename("data/records.json")
     doc = Path(__file__).resolve().parents[2] / "docs" / "archive-cli.md"
     command = next(
         line
@@ -336,6 +424,7 @@ def test_help_and_documented_command(exported, monkeypatch, capsys):
     )
     with patch.object(Camera, "download_record", return_value=b"mp4"):
         assert cli.main(shlex.split(command)[1:]) == 0
+    assert Path("data/clip.mp4").read_bytes() == b"mp4"
     monkeypatch.setattr(
         cli.SettingsLoader, "load", Mock(side_effect=AssertionError)
     )
@@ -548,6 +637,29 @@ def test_interactive_download_reaches_real_api_with_scripted_transport(
     factory.assert_called_once_with(HOST, 34567)
     assert sock.closed and Path("photo.jpg").read_bytes() == JPEG
     assert "Save as" not in capsys.readouterr().err
+
+
+def test_rejected_search_reports_device_error_without_prompt(
+    monkeypatch, capsys
+):
+    _terminal(monkeypatch, "")
+    with (
+        patch.object(
+            Camera,
+            "list_record_files",
+            return_value=CameraDeviceRecordListInfo(error=-4),
+        ),
+        patch.object(Camera, "download_record") as fetch,
+    ):
+        assert cli.main(INTERACTIVE) == 1
+    fetch.assert_not_called()
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert (
+        "Device error [-4] CGI_ERROR_PASSWORD: Device password is incorrect."
+        in err
+    )
+    assert "Choose a record" not in err
 
 
 @pytest.mark.parametrize("completed", [True, False])

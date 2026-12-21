@@ -1,4 +1,6 @@
-# Setup And APK Extraction
+# Setup
+
+<a id="setup-and-apk-extraction"></a>
 
 [Documentation](README.md) | [Archive CLI](archive-cli.md) | [API Reference](api.md) |
 [Compatibility](../COMPATIBILITY.md)
@@ -8,6 +10,13 @@ that pair through cloud, you also need account/app settings from your device
 and the original Android app. Use only software and devices you are authorized
 to inspect.
 
+| Starting point | Next step |
+| --- | --- |
+| No saved credentials | [Collect the ten settings](#first-run-fetch-and-save), then [run bootstrap](#cloud-bootstrap-command) once. |
+| Saved JSON for this camera | [Set your LAN address](#later-runs-load-and-view-locally), run [doctor](#offline-lan-check), then [watch in VLC](#lan-rtsp-from-the-command-line). |
+| Only a local auth code | [List recordings](archive-cli.md) or [watch archive entries](#local-archive-observations). No cloud account needed. |
+| Missing app or region values | [Find app settings and assets](app-settings.md). Skip this for saved-key LAN use. |
+
 ## Contents
 
 - [Install from PyPI](#using-an-installed-package) or [use a checkout](#using-a-checkout).
@@ -16,8 +25,8 @@ to inspect.
 - [Choose the inputs for your operation](#what-your-operation-needs).
 - [Get a stream key and reuse it locally](#stream-key-bootstrap-and-local-reuse).
 - [Fetch/save a key from the CLI](#cloud-bootstrap-command), as an explicit cloud operation.
-- [Extract assets](#required-assets) and [find APK constants](#finding-apk-constants).
-- [Fill environment settings](#environment-settings) and [discover cloud values](#discovering-cloud-values).
+- [Extract assets](app-settings.md#required-assets) and [find APK constants](app-settings.md#finding-apk-constants).
+- [Fill environment settings](#environment-settings) and [discover cloud values](app-settings.md#discovering-cloud-values).
 - [Run a first check](#first-read-only-check) and [install FFmpeg](#media-prerequisites).
 - [Read or poll cloud call history](#cloud-call-history), without a stream key.
 - [Observe local archive pictures/videos](#local-archive-observations), without cloud queries.
@@ -42,6 +51,9 @@ On Linux/macOS, activate the environment with `source .venv/bin/activate`
 instead. Check platform restrictions in [Compatibility](../COMPATIBILITY.md).
 Use `python -m pip install --upgrade quii-helper` to upgrade an existing
 installation; no `--pre` is needed for final releases.
+If you already have a saved key, follow the
+[upgrade checklist](stability.md#upgrade-checklist) instead of running
+bootstrap again. Check the installed version with `python -m pip show quii-helper`.
 
 For explicit computer microphone/headphones conversation, install the optional
 audio dependency:
@@ -51,7 +63,7 @@ python -m pip install "quii-helper[audio]"
 ```
 
 Normal snapshot, recording, RTSP and caller-supplied PCM talk do not need this
-extra. See [computer conversation](api.md#computer-conversation-experimental).
+extra. See [computer conversation](audio.md#computer-conversation-experimental).
 
 The wheel installs `quii_helper`, not `examples/`, `docs/`, or `.env.example`.
 Choose [what your operation needs](#what-your-operation-needs) before creating
@@ -75,7 +87,7 @@ quii-helper doctor
 ```
 
 It reads the current directory's `.env` and process environment using the
-same precedence as `load_config()` (process values win). Both `doctor` and
+same [per-name precedence](#environment-settings) as `load_config()`. Both `doctor` and
 `rtsp` parse the full configuration, including `.env` settings that LAN RTSP
 doesn't use. Leave unused cloud settings blank rather than putting placeholders
 in numeric or boolean fields. Neither command needs cloud credentials.
@@ -87,9 +99,12 @@ saved key/auth JSON file:
 quii-helper doctor --credentials data/stream_credentials.json
 ```
 
-An explicit JSON file overrides the configured key/auth pair. A missing or
-invalid file is an error; no file is opened automatically and there is no
-fallback. The check requires LAN mode and an explicit device IP. On failure
+An explicit JSON file overrides the configured key/auth pair. For `doctor`,
+`rtsp` and both archive commands, a configured `DEVICE_ID` must match the
+file. Otherwise the file supplies the ID. A missing, invalid or mismatched
+file stops the command before network access; there is no fallback.
+`doctor` requires LAN mode and an explicit numeric IP, but cannot verify
+which device is at that address. On failure
 it shows the first blocking setting, its source and how to fix it. For example:
 
 ```text
@@ -197,13 +212,14 @@ key acquisition and cloud/P2P preview require `connection_mode="cloud"`.
 | Operation | Inputs and prerequisites |
 | --- | --- |
 | LAN snapshot, MP4, RTSP (default) | Reachable `CAMERA_DEVICE_HOST`, TCP port `CAMERA_STREAM_PORT` (default `34567`), saved key/auth pair from JSON or `STREAM_KEY` / `AUTH_CODE`, and channel/stream. JPEG/MP4 also needs FFmpeg. |
+| Experimental LAN `listen_audio()` | Same LAN IP/port/key/auth pair. Opens a separate receive-only preview; no local audio devices or FFmpeg. For sound in VLC, use `serve_rtsp(audio=True)` instead. |
 | Experimental LAN `talk()` | Same local IP/port/key/auth pair and preview panel/stream. Opens preview first, waits for audio, then opens generic talk 65535. Both require supported G.711; no assets, cloud or FFmpeg. Outgoing PCM must be 8000 Hz mono signed PCM16 LE. This is an active operation. |
-| Computer conversation | LAN preview settings plus the optional `audio` extra, a microphone, headphones and OS audio permissions. Use `session.start_talk()` / `stop_talk()` on the handle from `serve_rtsp()` to share preview and keep video running after talk stops. No cloud or FFmpeg. See [computer conversation](api.md#computer-conversation-experimental). |
-| Experimental archive downloads | Same LAN IP/port/key/auth pair plus an entry from local archive queries. JPEG needs no FFmpeg; H.264 MP4 export requires FFmpeg and a writable private `data_dir`. No live preview or cloud access. |
+| Experimental computer conversation | LAN preview settings plus the optional `audio` extra, a microphone, headphones and OS audio permissions. Use `session.start_talk()` / `stop_talk()` on the handle from `serve_rtsp()` to share preview and keep video running after talk stops. No cloud or FFmpeg. See [computer conversation](audio.md#computer-conversation-experimental). |
+| Archive downloads (experimental Python API) | Same LAN IP/port/key/auth pair plus an entry from local archive queries. JPEG needs no FFmpeg; H.264 MP4 export requires FFmpeg and a writable private `data_dir`. No live preview or cloud access. |
 | Explicit cloud stream-key bootstrap | Cloud account, device id, app/region settings and auth URL. Shared validation also requires the service URL, but no discovery, P2P assets, FFmpeg or device connection is used. |
 | Cloud/P2P snapshot, MP4, RTSP | Explicit cloud mode, cloud/app settings, device id, native assets, and a working preview connection. JPEG/MP4 also needs FFmpeg. |
 | `get_device_info()` | Explicit cloud mode, cloud account/device and app settings. It does not start a media session or discover the LAN host. |
-| `get_cloud_call_events()` / `get_call_events()` | Identical cloud history method; explicit cloud mode, cloud/app settings and service-discovery TLS assets; no LAN host or FFmpeg. |
+| `get_cloud_call_events()` / `get_call_events()` | Same experimental cloud history method; explicit cloud mode, cloud/app settings and service-discovery TLS assets; no LAN host or FFmpeg. |
 | `watch_archive_events()` | LAN CGI host and local auth code; no cloud, stream key, native crypto asset or FFmpeg. Archive coverage depends on device saving settings and storage. |
 | Local CGI inspection | Reachable `CAMERA_DEVICE_HOST` and `AUTH_CODE`; no implicit cloud login, APK assets, or FFmpeg. |
 | `open_door()` with an explicit password mode | Local CGI settings and `UNLOCK_PASSWORD`; no cloud lookup, APK assets, or FFmpeg. |
@@ -240,23 +256,32 @@ Run the snippets below from the application directory containing `.env`;
 
 ### First Run: Fetch And Save
 
-**All 10 variables below are required for cloud key acquisition.** The camera's
-IP, channel and stream alone are not sufficient. Put these in `.env`, replacing
-every `<...>` placeholder before requesting the key:
+**All 10 variables below are required for cloud key acquisition.**
+
+| Source | Variables |
+| --- | --- |
+| Mobile app login and device details | `CLOUD_ACCOUNT`, `CLOUD_PASSWORD`, `DEVICE_ID` |
+| Generate once using the command below | `CLOUD_CLIENT_UUID` |
+| [App-specific constants](app-settings.md#finding-apk-constants) | `CLOUD_SERVICE_URL`, `CAMERA_OEM`, `CAMERA_APP_ID`, `CAMERA_CLIENT_TYPE` |
+| Original app region or [service discovery](app-settings.md#discovering-cloud-values) | `CLOUD_AUTH_URL`, `IP_REGION_ID` |
+
+Put these in `.env`, replacing every placeholder before requesting the key:
 
 ```dotenv
 CLOUD_ACCOUNT="<mobile-app-login>"
 CLOUD_PASSWORD="<mobile-app-password>"
 DEVICE_ID="<your-camera-device-id>"
 CLOUD_CLIENT_UUID="<generate-once-with-command-below>"
-CLOUD_AUTH_URL="<auth-url-for-your-app-and-region>"
-CLOUD_SERVICE_URL="<service-discovery-base-url-from-your-app>"
+CLOUD_AUTH_URL="https://auth.example.invalid/auth/user"
+CLOUD_SERVICE_URL="https://discovery.example.invalid"
 CAMERA_OEM="<oem-from-your-app>"
 CAMERA_APP_ID=<numeric-app-id>
 CAMERA_CLIENT_TYPE=<numeric-client-type>
 IP_REGION_ID=<numeric-region-id>
 ```
 
+Replace both `.invalid` example URLs with the final HTTPS endpoints for your
+app and region. Do not include credentials, query strings or fragments.
 `CAMERA_APP_ID`, `CAMERA_CLIENT_TYPE` and `IP_REGION_ID` must be positive
 integers from your app/region, not the placeholder text or guessed defaults.
 Generate `CLOUD_CLIENT_UUID` once, put the result in `.env`, and keep it:
@@ -264,12 +289,6 @@ Generate `CLOUD_CLIENT_UUID` once, put the result in `.env`, and keep it:
 ```shell
 python -c "import uuid; print(uuid.uuid4().hex)"
 ```
-
-The [cloud settings reference](#cloud-and-preview) explains every required
-variable. Use your mobile-app account and device id; obtain the app/region
-values via [APK inspection](#finding-apk-constants) and, if needed,
-[discovery](#discovering-cloud-values). If those values are not known yet,
-complete that preparation before requesting the key.
 
 `CLOUD_AUTH_VERSION` is additionally needed for an app using a versioned auth
 header; leave it empty only for the unversioned variant. `TLS_VERIFY` defaults
@@ -280,7 +299,7 @@ The bootstrap uses ordinary cloud login and `get-device-token`. With a known
 auth URL and the complete settings above, it does not read APK assets or contact
 the camera. `CLOUD_SERVICE_URL` is still required by shared validation, although
 this operation does not send a discovery query. Discovery itself needs the
-[TLS assets](#required-assets).
+[TLS assets](app-settings.md#required-assets).
 
 **Not needed for key acquisition:** `CAMERA_DEVICE_HOST`, channel/stream,
 `AUTH_CODE`, `STREAM_KEY`, `UNLOCK_PASSWORD`, or FFmpeg. The cloud response
@@ -380,7 +399,9 @@ on firmware. You can remove cloud account/app settings
 from this application's `.env`; valid values left there do not cause cloud
 requests in LAN mode. `assets/` can also be absent. The JSON supplies device id,
 stream key and auth code, so this example needs none of those values in `.env`.
-It does not contain the camera IP, which must still be configured above.
+If you also set `DEVICE_ID`, the CLI and `saved.lan_config(...)` require it
+to match the file. Neither can tell whether the IP belongs to that device;
+check it before connecting.
 
 To watch video without writing Python, use the [LAN RTSP command](#lan-rtsp-from-the-command-line).
 For Python integration, replace the cloud-fetch code in `app.py` with the
@@ -391,14 +412,7 @@ script:
 from quii_helper import Camera, CameraStreamCredentials, load_config
 
 saved = CameraStreamCredentials.load("data/stream_credentials.json")
-camera = Camera(
-    config=load_config(),
-    connection_mode="lan",
-    device_id=saved.device_id,
-    stream_key=saved.stream_key,
-    auth_code=saved.auth_code,
-    status=print,
-)
+camera = Camera(config=saved.lan_config(load_config()), status=print)
 try:
     with camera.serve_rtsp(port=8554) as session:
         session.wait()
@@ -418,8 +432,10 @@ If you already have the raw pair, you can set `AUTH_CODE` / `STREAM_KEY` in
 
 In a [checkout](#using-a-checkout), `python -m examples.cloud_key_rtsp` combines
 bootstrap/save with RTSP. For later saved-file starts use
-`python -m examples.lan_rtsp`. The other media examples use `.env` key/auth
-values, not the saved file. See [All Examples](api.md#application-entry-point).
+`python -m examples.lan_rtsp`. The `listen_audio`, `talk` and `converse`
+examples also load the saved file. For LAN playback, `snapshot`, `save_video`
+and `serve_rtsp` use `STREAM_KEY` / `AUTH_CODE` instead.
+See [All Examples](api.md#application-entry-point).
 
 The credential file is plaintext, not an encrypted vault. Keep it outside
 version control in a private directory; Unix files use `0600`, while Windows
@@ -440,80 +456,14 @@ remain unknown; see [saved-key observations](../COMPATIBILITY.md#saved-key-lifet
 
 ## Required Assets
 
-For **cloud/P2P** preview/RTSP, put these files in the application's `assets/`
-directory. Direct LAN playback with supplied credentials does not read them:
-
-```text
-assets/
-  ca.pem
-  client.pem
-  client.txt
-  libqv-p2p-v2.so
-```
-
-| File | Source and purpose |
-| --- | --- |
-| `ca.pem` | Vendor CA material used for service discovery; look in APK assets/resources. |
-| `client.pem` | Vendor client certificate for mutual TLS service discovery. |
-| `client.txt` | Matching client private key; do not publish or paste its contents. |
-| `libqv-p2p-v2.so` | `lib/arm64-v8a/libqv-p2p-v2.so` from the verified vHome 2.2 build; read for crypto tables. |
-
-Cloud call history uses the three service-discovery certificate/key files above,
-but does **not** read `libqv-p2p-v2.so`. A saved stream key alone cannot replace
-the cloud settings or discovery credentials.
-
-Use [JADX](https://github.com/skylot/jadx) for Java sources and
-[Apktool](https://apktool.org/docs/cli-parameters/) for resources. For example,
-with these tools already installed, decode an authorized `vendor.apk` into
-ignored working directories:
-
-```shell
-jadx -d data/apk-java vendor.apk
-apktool d vendor.apk -o data/apk-resources
-```
-
-In these outputs, inspect `data/apk-java/sources/` for Java classes and
-`data/apk-resources/assets/`, `res/raw/`, and `lib/arm64-v8a/` for resources.
-Some other decompilers name the source directory `java_src/`. Resource names
-can vary; follow the application's certificate-loading code rather than
-renaming an unrelated key or certificate.
-
-The `.so` is read as data, **never loaded or executed**. Use the verified
-`arm64-v8a` file on every host architecture. The loader validates its ELF/table
-profile; another ABI, truncated file, or incompatible build raises
-`AssetMissingError`. The fallback location
-`assets/lib/arm64-v8a/libqv-p2p-v2.so` is also accepted.
-
-Other APK builds are not automatically supported. The fingerprints validate
-compatibility, not APK provenance. See
-[Native Crypto Asset Validation](protocol-notes.md#native-crypto-asset-validation).
-You can choose another application asset directory with `load_config(assets_dir=...)`
-or `Camera(assets_dir=...)`; nothing belongs inside `site-packages`.
+Saved-key LAN playback and bootstrap with known settings require no APK
+files. For discovery, cloud history or cloud/P2P preview, check the
+[asset list](app-settings.md#required-assets).
 
 ## Finding APK Constants
 
-Begin with the app that successfully connects to your device. Do not copy
-another user's account details, device id, or region-specific constants.
-
-| Value | Where to look |
-| --- | --- |
-| `CLOUD_SERVICE_URL` | The base address passed to native service discovery (`/mst/query`), not the user-login URL. Trace P2P/service initialization. |
-| `CAMERA_OEM`, `CAMERA_APP_ID`, `CAMERA_CLIENT_TYPE` | Application/SDK initialization and cloud request headers. Search for OEM, app-id, and client-type setters and trace their callers. |
-| `CLOUD_AUTH_URL`, `IP_REGION_ID` | The app's selected cloud region or the [discovery helper](#discovering-cloud-values). |
-| `CLOUD_AUTH_VERSION` | The XML header version selected by the app's auth implementation; leave empty only where that app uses the unversioned variant. |
-| `DEVICE_ID` | Your device's account entry, label/QR data, or app device details. Do not confuse it with a client UUID. |
-| `AUTH_CODE` | The device binding/CGI authentication value used by the app's local request header; not the cloud password or door password. |
-| `UNLOCK_PASSWORD` | The separately configured door-opening password. Needed only for explicit door control. |
-
-Useful classes in the inspected vHome source include `QvP2PClientV2`,
-`UserApi`, and the userauth request `Header`. Class/package names and
-obfuscation vary between builds. An IDE's find-references view helps trace
-an initializer value back to the app configuration.
-
-The discovery helper does **not** decompile the APK or recover every setting.
-Extract its prerequisite values and TLS assets first. If the app keeps a value
-only in native code, inspect that build in Ghidra rather than guessing a default.
-Do not paste extracted passwords, private keys, or account traffic into an issue.
+[Find the values in your app](app-settings.md#finding-apk-constants).
+The installed CLI cannot infer them from the camera IP or account alone.
 
 ## Environment Settings
 
@@ -521,6 +471,11 @@ For a pip-installed application, create `.env` from the per-operation blocks
 above. In a checkout, you can copy `.env.example` and fill only the settings
 your operation needs. Keep one `.env` per application, outside `site-packages`
 and out of version control.
+
+**Precedence is per variable name.** A process value overrides the same
+name in `.env`. The loader tries the primary name first, then its aliases.
+For example, `CAMERA_CHANNEL=2` in `.env` wins over `VIDEO_PANEL=1` in the
+process environment. Set `CAMERA_CHANNEL` in the process to override it.
 
 ### Cloud And Preview
 
@@ -554,9 +509,9 @@ See [first-run setup](#first-run-fetch-and-save) for the complete `.env` block.
 | `AUTH_CODE` | Authentication code for LAN TCP and local CGI; separate from cloud and door passwords. LAN TCP also accepts its already encoded value. |
 | `UNLOCK_PASSWORD` | Separate opening password. Used only by explicit `open_door()` calls. |
 | `DEVICE_PASSWORD` | Password for low-level development/probe helpers; not a `Camera` unlock setting. |
-| `CAMERA_CHANNEL` | Default video-panel channel; `1`. |
+| `CAMERA_CHANNEL` | Video panel, archive CLI default and watcher example selector; `1`. Archive numbering can differ by firmware. |
 | `CAMERA_STREAM` | Quality profile: `high` / `main` / `1` selects stream 1; `low` / `sub` / `2` selects stream 2 (default). Other positive numeric ids are device-specific. |
-| `TLS_VERIFY` | Certificate verification; `true`. Disabling it weakens cloud/device trust. |
+| `TLS_VERIFY` | Verify HTTPS certificates and the cloud/P2P MQTT broker hostname; `true`. |
 | `LOG_LEVEL` | Standalone/example console level; `info`, or `debug` for diagnostics. |
 
 For an explicit high/low selector in code, use
@@ -567,30 +522,16 @@ configuration; the built-in `main.py` and media examples do not force a quality
 profile. Keep a single `CAMERA_STREAM` variable, not a separate quality setting.
 
 `load_config()` reads `.env` explicitly through python-dotenv's non-mutating
-`dotenv_values()` reader. Process environment values take precedence.
+`dotenv_values()` reader.
 `Camera()` alone uses process environment values, not `.env` files; a plain
 `AutonomousConfig` reads neither. See [Library Configuration](api.md#library-configuration)
 for precedence, paths, and embedding.
 
 ## Discovering Cloud Values
 
-Run this only from a [checkout](#using-a-checkout) or extracted source
-distribution. Before running, fill **`CLOUD_SERVICE_URL`, `CAMERA_OEM`, and
-`CLOUD_CLIENT_UUID`** in `.env`, and install the TLS files in `assets/`.
-This discovery step does not need the cloud account password.
-
-```shell
-python -m examples.discover_env_values
-```
-
-Copy the returned `IP_REGION_ID` and recommended `CLOUD_AUTH_URL` into `.env`.
-The script also prints raw service addresses for inspection; those are not
-all interchangeable with the auth URL. It does not discover your app id,
-client type, device credentials, or door password.
-
-For a pip-only application, use a separate checkout to run this helper, then
-transfer only the needed settings/assets into your application directory.
-Do not edit the installed library to add personal constants.
+The optional [discovery helper](app-settings.md#discovering-cloud-values)
+contacts the vendor service for the region and auth URL. Skip it if you
+already know those values.
 
 ## First Read-Only Check
 
@@ -631,7 +572,8 @@ a **real opening command** and must never be used as a read-only smoke test.
 
 ## Cloud Call History
 
-`get_cloud_call_events()` reads the vendor cloud journal.
+`get_cloud_call_events()` reads the vendor cloud journal through an
+[experimental API](stability.md#experimental-interfaces).
 `get_call_events()` remains the same method for backward compatibility.
 Neither reads local events.
 
@@ -644,7 +586,7 @@ This optional cloud feature is independent of LAN playback. It does not need
    but skip the stream-key fetch/save commands if you only need history.
    Preserve `CLOUD_AUTH_VERSION` when required by your app.
 2. Put `ca.pem`, `client.pem` and `client.txt` in `assets/`, following
-   [Required Assets](#required-assets). The native `.so` is not needed here.
+   [Required Assets](app-settings.md#required-assets). The native `.so` is not needed here.
 3. From a configured [checkout](#using-a-checkout), run one example:
 
 ```shell
@@ -681,8 +623,10 @@ auth code. No preview, stream key or cloud login is needed for the API itself.
 `data/stream_credentials.json` and `CAMERA_DEVICE_HOST` setting. The archive
 example loads the file's `device_id` and `auth_code` explicitly; it does not
 use the stream key, copy secrets into `.env`, or fetch/refresh anything.
-It forces LAN mode even if cloud settings are also configured. Run from the
-configured checkout root:
+It forces LAN mode even if cloud settings are also configured. Set
+`CAMERA_CHANNEL=2` to request CGI channel 2 (default: 1). The monitor may
+report a different channel in the records; the example prints it unchanged.
+Run from the configured checkout root:
 
 ```shell
 python -m examples.watch_archive_events
@@ -711,7 +655,7 @@ and its appropriate trusted TLS configuration; the watcher never disables
 certificate verification automatically.
 
 **Have a local auth code but no saved JSON?** Use the library API directly
-with these `.env` inputs and the [API example](api.md#local-archive-observations):
+with these `.env` inputs and the [API example](archive-api.md#local-archive-observations):
 
 ```dotenv
 CAMERA_DEVICE_HOST=192.0.2.10
@@ -733,7 +677,7 @@ Unavailable storage or disabled saving can make a call
 invisible. On Tantos, a call video appeared after its 30-second recording ended,
 and `manual` was also returned for a manual monitor recording. Photo-mode
 timing is not yet tested. Errors stop observation rather than indicating no
-event; see [API bounds and limitations](api.md#local-archive-observations).
+event; see [API bounds and limitations](archive-api.md#local-archive-observations).
 
 For a one-time local listing or a single-record download, use the
 [archive CLI](archive-cli.md). It supports interactive selection
@@ -765,6 +709,11 @@ may include `;jus_duplex=up`; the helper omits this suffix from its recommended
 `.env` value. It is not required for the tested flow. Do not append it to every
 service address or replace a discovery base URL with an auth endpoint.
 
+Cloud HTTP clients require HTTPS and do not follow redirects, even with
+`TLS_VERIFY=false`. Set `CLOUD_AUTH_URL` and `CLOUD_SERVICE_URL` to the
+final URLs without embedded credentials, query strings or fragments.
+This does not change the separate HTTP/HTTPS choice for local CGI.
+
 For `CERTIFICATE_VERIFY_FAILED`, first check the system clock, vendor hostname,
 and certificate files. If your vendor endpoint still needs an explicit bypass:
 
@@ -779,7 +728,11 @@ camera = Camera(
 The configuration class is **`AutonomousConfig`**, not `AnonymousConfig`;
 its equivalent option is `AutonomousConfig(tls_verify=False, ...)`.
 For installed CLI commands, examples and the discovery helper, opt in with
-`TLS_VERIFY=false` in `.env`.
+`TLS_VERIFY=false` in `.env`. The standalone `python -m quii_helper.main`
+also honors this setting. In cloud/P2P preview, disabling verification skips
+the MQTT broker hostname check but still requires a chain trusted by the
+configured CA. There is no automatic insecure retry. Native LAN video
+does not use HTTPS or MQTT.
 
 **Disabling verification permits interception or spoofing of server responses.**
 Keep verification enabled where possible, especially if cloud history informs

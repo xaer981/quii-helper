@@ -11,6 +11,7 @@ import pytest
 from quii_helper import (
     Camera,
     CameraAudioStream,
+    CameraStreamCredentials,
     ConfigurationError,
     QuiiConnectionError,
 )
@@ -255,7 +256,7 @@ def test_example_uses_saved_credentials_and_prints_only_metadata(
     stream = CameraAudioStream(
         FakeSession(message(audio_cpacket(b"private-speech") * 10))
     ).open()
-    saved = SimpleNamespace(
+    saved = CameraStreamCredentials(
         device_id="test-device", stream_key="S" * 32, auth_code="test-auth"
     )
     load = Mock(return_value=saved)
@@ -271,13 +272,10 @@ def test_example_uses_saved_credentials_and_prints_only_metadata(
     listen_audio.main()
 
     load.assert_called_once_with("data/stream_credentials.json")
-    camera.assert_called_once_with(
-        config=settings,
-        connection_mode="lan",
-        device_id="test-device",
-        stream_key="S" * 32,
-        auth_code="test-auth",
-    )
+    camera.assert_called_once()
+    lan = camera.call_args.kwargs["config"]
+    assert lan.connection_mode == "lan" and lan.device_id == "test-device"
+    assert lan.stream_key == "S" * 32 and lan.auth_code == "test-auth"
     output = capsys.readouterr().out
     assert len(output.splitlines()) == 10
     assert "codec=g711_alaw sample_rate=8000 channels=1" in output

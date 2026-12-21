@@ -105,7 +105,7 @@ class MqttP2PBootstrap:
             certfile=str(self.config.cert_path),
             keyfile=str(self.config.key_path),
         )
-        self._client.tls_insecure_set(True)
+        self._client.tls_insecure_set(not self.config.tls_verify)
         if self.config.mqtt_will_topic and self.config.mqtt_will_message:
             self._client.will_set(
                 self.config.mqtt_will_topic,

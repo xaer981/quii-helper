@@ -7,6 +7,7 @@ from quii_helper.cloud.config.runtime import (
     resolve_runtime_config,
     validate_runtime_config,
 )
+from quii_helper.cloud.http.transport import build_cloud_opener
 from quii_helper.cloud.services.config_apply import apply_discovered_services
 from quii_helper.cloud.services.discovery_state import (
     cloud_login_kwargs,
@@ -23,6 +24,7 @@ from quii_helper.config import (
     ServiceQueryResponse,
     validate_camera_app_config,
 )
+from quii_helper.support.http import require_cloud_https
 
 
 def query_service_addresses(
@@ -31,6 +33,7 @@ def query_service_addresses(
     seq: int = 1,
     server_types: tuple[str, ...] = ("p2papp", "natcheck", "appinfo"),
 ) -> ServiceQueryResponse:
+    require_cloud_https(config.service_url, "CLOUD_SERVICE_URL")
     request_url, xml_body, host = service_query_request_parts(
         config, seq=seq, server_types=server_types
     )
@@ -52,9 +55,8 @@ def query_service_addresses(
             "Host": host,
         },
     )
-    with urllib.request.urlopen(
-        req, context=ctx, timeout=config.connect_timeout
-    ) as resp:
+    opener = build_cloud_opener(context=ctx)
+    with opener.open(req, timeout=config.connect_timeout) as resp:
         xml_text = resp.read().decode("utf-8", errors="ignore")
 
     return parse_service_query_response(xml_text)
