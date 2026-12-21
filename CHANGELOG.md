@@ -2,22 +2,40 @@
 
 All notable changes will be documented in this file.
 
-## Unreleased
+## 1.1.0 - 2026-12-21
 
-- Return a standalone JPEG in memory with `camera.snapshot_bytes()`, without
-  writing media files or starting RTSP.
-- Use `session.wait_ready()` and `session.save_video()` to record MP4 from
-  the running preview. Opt into bounded pre-event history with `buffer_seconds`
-  and request it per clip with `prebuffer_seconds`. Session audio follows
-  `serve_rtsp(audio=True)`. Existing defaults and standalone recordings are unchanged.
-- Take JPEG snapshots from a running RTSP preview with `session.snapshot()`
-  (file) or `session.snapshot_bytes()` (memory). Both use FFmpeg without
-  opening another camera connection.
-- Device results keep their integer `error` and now expose `success` and
-  `error_info`. For nonzero codes, the immutable `DeviceErrorInfo` provides
-  the code, command-specific name and message without changing result fields.
-- Archive CLI searches and the archive watcher distinguish device rejection
-  from incomplete results and include command-specific error details.
+Keep watching RTSP while taking JPEG snapshots and recording MP4 clips. All
+three use one camera connection, even when a snapshot overlaps a recording.
+
+### Live Capture
+
+- Wait for a playable preview with `session.wait_ready()`. A timeout leaves
+  the session open.
+- [Capture a JPEG](docs/api.md#snapshots-during-rtsp) to a file with
+  `session.snapshot()` or in memory with `session.snapshot_bytes()`.
+  Without an RTSP session, `camera.snapshot_bytes()` opens its own preview.
+- [Record MP4](docs/api.md#recording-during-rtsp) with `session.save_video(15)`.
+  For up to 10 seconds of pre-event footage, start the preview with
+  `buffer_seconds=10` and pass `prebuffer_seconds=10` when saving. The clip
+  starts at the first available keyframe in the requested window.
+  See the [LAN example](examples/lan_rtsp_clip.py) and
+  [Tantos validation](COMPATIBILITY.md#tantos-recording-during-rtsp).
+
+### Device Errors
+
+- Device results expose `success` and [`error_info`](docs/api.md#error-codes).
+  For nonzero device codes, `DeviceErrorInfo` provides the original number,
+  a command-specific name and a message.
+- Archive CLI searches and the archive watcher now distinguish rejected
+  queries from incomplete results. Neither returns a partial list as a success.
+
+### Upgrading From 1.0.0
+
+No configuration or saved-file migration is required. Existing integer `error`
+codes and dataclass fields are unchanged. RTSP history and audio remain off
+by default. Use `serve_rtsp(audio=True)` for sound in session clips.
+Standalone `camera.save_video()` still includes supported audio automatically.
+JPEG and MP4 rendering require FFmpeg; serving RTSP does not.
 
 ## 1.0.0 - 2026-12-17
 

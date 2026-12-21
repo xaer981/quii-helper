@@ -50,7 +50,8 @@ file, changes `.env`, or renews expired credentials.
 - [Result models](#result-models): missing values, native units and raw data.
 - [Connection modes](#connection-modes), including direct LAN playback.
 - [Stream-key bootstrap and persistence](#stream-key-bootstrap-and-persistence).
-- [Capture](#capture-methods), [RTSP](#rtsp-streaming), and [logging](#logging).
+- [Standalone capture](#capture-methods), [RTSP](#rtsp-streaming) and [logging](#logging).
+- Capture from an active preview: [JPEG snapshots](#snapshots-during-rtsp) or [MP4 with optional history](#recording-during-rtsp).
 - [Receive-only audio](audio.md#receive-only-audio-experimental); no talkback or playback.
 - [LAN talk](audio.md#lan-talk-experimental); explicit active operation, not RTSP backchannel.
 - [Computer conversation](audio.md#computer-conversation-experimental); microphone and headphones.
@@ -468,6 +469,7 @@ camera = Camera(config=saved.lan_config(load_config()), status=print)
 
 try:
     with camera.serve_rtsp(port=8554) as session:
+        session.wait_ready()
         jpeg = session.snapshot_bytes(timeout_seconds=10)
         path = session.snapshot("data/visitor.jpg", timeout_seconds=10)
         print(f"First JPEG: {len(jpeg)} bytes. Second JPEG: {path}")
@@ -513,20 +515,27 @@ with camera.serve_rtsp(buffer_seconds=10) as session:
     print(path)
 ```
 
-For a manual trigger, run `python -m examples.lan_rtsp_clip` from a checkout.
-Wait a few seconds before pressing Enter. No VLC client is required.
+Here, `session.wait(timeout=10)` stands in for your own trigger. In an
+application, let the preview run while you wait for the event. Calling
+`save_video()` immediately after `wait_ready()` leaves little or no history.
+For a manual trigger, run [`python -m examples.lan_rtsp_clip`](../examples/lan_rtsp_clip.py)
+from a checkout and wait a few seconds before pressing Enter. No VLC client
+is required.
 
 - **One preview.** Works with LAN or cloud/P2P. The session does not log in
   again. The call blocks its caller through collection and FFmpeg rendering,
   not the RTSP producer. Use an application worker for nonblocking operation.
   Only one recording at a time; a second call or a call from the producer
-  raises `RuntimeError`. Snapshots can run concurrently.
+  raises `RuntimeError`. To take a JPEG while recording, run `save_video()`
+  in a worker and call `session.snapshot_bytes()` from another thread.
+  Keep the session open until both calls finish.
 - **Audio.** Session clips are video-only by default. Pass `audio=True` to
   `serve_rtsp()` for supported G.711 audio encoded as AAC. This does not start
   a microphone. The [RTSP audio requirements](#rtsp-streaming) still apply.
 - **Timing.** History is off unless `buffer_seconds` is positive.
-  `prebuffer_seconds` must be between zero and that value. Windows use local
-  monotonic arrival times. Recording starts at the first decodable keyframe
+  `prebuffer_seconds` defaults to zero and cannot exceed `buffer_seconds`.
+  Both windows use frame arrival times from the local monotonic clock.
+  Recording starts at the first decodable keyframe
   **inside** the window. Startup, infrequent keyframes, eviction or sparse
   delivery can shorten playback. The camera FPS is used, not a stretched
   timeline. No fresh video after the trigger raises `CameraCaptureError`.

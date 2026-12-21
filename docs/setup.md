@@ -423,15 +423,21 @@ except KeyboardInterrupt:
 Open the printed URL in VLC on the same machine after `RTSP stream ready`.
 Use `Ctrl+C` to stop. This phase never contacts cloud, even if cloud settings
 remain in `.env`. Missing files, invalid keys and connection errors fail without
-renewal or fallback. For a JPEG from this preview, call
-[`session.snapshot()` or `session.snapshot_bytes()`](api.md#snapshots-during-rtsp)
-before `session.wait()`. For MP4 use [`session.save_video(15)`](api.md#recording-during-rtsp)
-in the same place. For pre-event video, add `buffer_seconds=10` to
-`serve_rtsp()`, let the preview run, then call
-`session.save_video(15, prebuffer_seconds=10)` when the event occurs.
-Standalone `camera.snapshot()`, `camera.snapshot_bytes()`
-and `camera.save_video(15)` open a separate preview. JPEG and MP4 rendering
-require [FFmpeg](#media-prerequisites).
+renewal or fallback.
+
+**To capture from the same preview**, call `session.wait_ready()` inside the
+`with` block, then choose an operation below **before** `session.wait()`.
+Readiness means the stream is playable, not that any history has accumulated.
+
+| Goal | What to call |
+| --- | --- |
+| [JPEG](api.md#snapshots-during-rtsp) | `session.snapshot()` for a file or `session.snapshot_bytes()` for bytes. |
+| [MP4 from now](api.md#recording-during-rtsp) | `session.save_video(15)`. For sound, enable `audio=True` on `serve_rtsp()`. |
+| MP4 including earlier footage | Start with `serve_rtsp(buffer_seconds=10)`. Let the preview run, then call `session.save_video(15, prebuffer_seconds=10)` when the event occurs. |
+
+These calls need [FFmpeg](#media-prerequisites), not a connected viewer.
+The [standalone methods](api.md#capture-methods) on `camera` open a separate
+preview. Use them instead when you do not need an RTSP server.
 
 If you already have the raw pair, you can set `AUTH_CODE` / `STREAM_KEY` in
 `.env` and use `Camera(config=load_config())` without a JSON file. Keep
