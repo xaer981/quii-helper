@@ -11,6 +11,7 @@ from quii_helper import (
     Camera,
     CameraDeviceRecordFileInfo,
     CameraDeviceRecordListInfo,
+    DeviceErrorInfo,
     QuiiConnectionError,
 )
 from quii_helper.camera import api
@@ -86,6 +87,7 @@ def test_default_all_works_when_native_all_is_successfully_empty(
         **WINDOW, **({"file_type": "all"} if explicit else {})
     )
     assert combined.error == 0 and combined.completed
+    assert combined.success
     assert combined.records == [video] + ([photo] if with_picture else [])
     assert [call.kwargs["file_type"] for call in native.call_args_list] == [
         "video",
@@ -180,6 +182,13 @@ def test_failure_retains_diagnostics_but_never_partial_aggregate(
     native.side_effect = searches
     combined = camera.list_record_files(**WINDOW)
     assert combined.error == (-8 if failure == "device" else 0)
+    assert not combined.success
+    if failure == "device":
+        assert combined.error_info == DeviceErrorInfo(
+            -8, "CGI_ERROR_ACCOUNT_INACTIVE", "Account is inactive."
+        )
+    else:
+        assert combined.error_info is None
     assert not combined.completed and combined.records == []
     assert native.call_count == position + 1
     assert list(combined.searches) == ["video", "picture"][: position + 1]

@@ -10,9 +10,11 @@ Raw responses are unredacted and may contain private device/account data.
 from dataclasses import dataclass, field
 from typing import Any
 
+from quii_helper.support.device_result import CgiResult
+
 
 @dataclass(frozen=True)
-class DeviceCgiResponse:
+class DeviceCgiResponse(CgiResult):
     """Raw parsed `/tdkcgi` response.
 
     Attributes:
@@ -56,7 +58,7 @@ class DeviceStorageDisk:
 
 
 @dataclass(frozen=True)
-class DeviceStorageInfo:
+class DeviceStorageInfo(CgiResult):
     """Storage summary reported by `get.hdd.base`.
 
     The original app maps this command to `QvDeviceStorageInfo`.
@@ -113,7 +115,7 @@ class DeviceTfCardDiskInfo:
 
 
 @dataclass(frozen=True)
-class DeviceTfCardInfo:
+class DeviceTfCardInfo(CgiResult):
     """TF-card status reported by `get.tfcard.info`.
 
     This mirrors the original app's `TfCardInfoResp` mapping into
@@ -139,7 +141,7 @@ class DeviceTfCardInfo:
 
 
 @dataclass(frozen=True)
-class DeviceProductInfo:
+class DeviceProductInfo(CgiResult):
     """Product identity reported by `get.product.info`.
 
     The original app maps this command into `QvDeviceInfo`.
@@ -162,7 +164,7 @@ class DeviceProductInfo:
 
 
 @dataclass(frozen=True)
-class DeviceTimeInfo:
+class DeviceTimeInfo(CgiResult):
     """Device time and timezone reported by `get.product.time`.
 
     Attributes:
@@ -179,7 +181,7 @@ class DeviceTimeInfo:
 
 
 @dataclass(frozen=True)
-class DeviceStreamKeyInfo:
+class DeviceStreamKeyInfo(CgiResult):
     """Stream key metadata reported by `get.device.streamkey`.
 
     Attributes:
@@ -198,7 +200,7 @@ class DeviceStreamKeyInfo:
 
 
 @dataclass(frozen=True)
-class DeviceQrCodeInfo:
+class DeviceQrCodeInfo(CgiResult):
     """Device QR code reported by `get.device.qrcode`.
 
     The original app exposes this command as a nullable string. This model
@@ -237,7 +239,7 @@ class DeviceRecordScheduleTime:
 
 
 @dataclass(frozen=True)
-class DeviceRecordConfigInfo:
+class DeviceRecordConfigInfo(CgiResult):
     """Record configuration reported by `get.record.config`.
 
     This mirrors the original app's `QvDeviceRecordConfigInfo` mapping while
@@ -269,7 +271,7 @@ class DeviceRecordConfigInfo:
 
 
 @dataclass(frozen=True)
-class DeviceRecordSessionInfo:
+class DeviceRecordSessionInfo(CgiResult):
     """Archive search session reported by `get.record.session`.
 
     The original app uses this id as the input for subsequent
@@ -334,7 +336,7 @@ class DeviceRecordFileInfo:
 
 
 @dataclass(frozen=True)
-class DeviceRecordMessageInfo:
+class DeviceRecordMessageInfo(CgiResult):
     """Archive record list page returned by `get.record.message`.
 
     `result` preserves the native paging/status value when firmware provides
@@ -355,7 +357,7 @@ class DeviceRecordMessageInfo:
 
 
 @dataclass(frozen=True)
-class DeviceRecordListInfo:
+class DeviceRecordListInfo(CgiResult):
     """Aggregated archive record list from the native read-only CGI flow.
 
     The original app first opens a `get.record.session` search and then keeps
@@ -388,9 +390,14 @@ class DeviceRecordListInfo:
     session: DeviceRecordSessionInfo | None = None
     searches: "dict[str, DeviceRecordListInfo]" = field(default_factory=dict)
 
+    @property
+    def success(self) -> bool:
+        """Whether the archive search completed without a device error."""
+        return super().success and self.completed
+
 
 @dataclass(frozen=True)
-class DeviceRecordAlarmInfo:
+class DeviceRecordAlarmInfo(CgiResult):
     """Alarm-linked archive records returned by `get.record.alarmrecord`.
 
     The original app sends one timestamp plus optional alarm identifiers, then
@@ -427,7 +434,7 @@ class DeviceAlarmChannel:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmChannelInfo:
+class DeviceAlarmChannelInfo(CgiResult):
     """Alarm channel list returned by `get.encode.channelname`.
 
     Attributes:
@@ -459,7 +466,7 @@ class DeviceWifiNetwork:
 
 
 @dataclass(frozen=True)
-class DeviceWifiListInfo:
+class DeviceWifiListInfo(CgiResult):
     """Available Wi-Fi networks reported by `get.wifi.list`.
 
     Attributes:
@@ -474,7 +481,7 @@ class DeviceWifiListInfo:
 
 
 @dataclass(frozen=True)
-class DeviceScreenFlipInfo:
+class DeviceScreenFlipInfo(CgiResult):
     """Screen flip state reported by `get.shape.mirror`.
 
     `state` and `angle` follow the original app's `QvDeviceScreenFlipState`
@@ -498,7 +505,7 @@ class DeviceScreenFlipInfo:
 
 
 @dataclass(frozen=True)
-class DeviceVideoSwitchInfo:
+class DeviceVideoSwitchInfo(CgiResult):
     """Video on/off state reported by `get.videoswitch.vionoff`.
 
     Attributes:
@@ -540,7 +547,7 @@ class DeviceTimeTitleOverlay:
 
 
 @dataclass(frozen=True)
-class DeviceTimeTitleInfo:
+class DeviceTimeTitleInfo(CgiResult):
     """Time-title overlay geometry reported by `get.video.timetitle`.
 
     Attributes:
@@ -667,7 +674,7 @@ class DeviceAttachmentSmartSwitch:
 
 
 @dataclass(frozen=True)
-class DeviceAttachmentInfo:
+class DeviceAttachmentInfo(CgiResult):
     """Sub-device attachment information from `get.device.attachInfo`.
 
     This mirrors the original app's XML `GetDeviceAttachmentResp` mapping into
@@ -698,7 +705,7 @@ class DeviceAttachmentInfo:
 
 
 @dataclass(frozen=True)
-class DeviceMotionDetectionInfo:
+class DeviceMotionDetectionInfo(CgiResult):
     """Motion detection state reported by `get.motiondetection.info`.
 
     The original app maps this command into `QvDeviceMotionDetectionInfo`.
@@ -723,7 +730,7 @@ class DeviceMotionDetectionInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmMotionDetectionInfo:
+class DeviceAlarmMotionDetectionInfo(CgiResult):
     """Alarm motion-detection state reported by `get.alarm.motiondetection`.
 
     The original app maps this command into `QvAlarmMotionDetectionVInfo`.
@@ -754,7 +761,7 @@ class DeviceAlarmMotionDetectionInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmVideoLostInfo:
+class DeviceAlarmVideoLostInfo(CgiResult):
     """Video-lost alarm state reported by `get.alarm.videolost`.
 
     Attributes:
@@ -773,7 +780,7 @@ class DeviceAlarmVideoLostInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmVideoShelterInfo:
+class DeviceAlarmVideoShelterInfo(CgiResult):
     """Video-shelter alarm state reported by `get.alarm.videoshelter`.
 
     Attributes:
@@ -811,7 +818,7 @@ class DeviceAlarmInputChannel:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmInputInfo:
+class DeviceAlarmInputInfo(CgiResult):
     """Alarm input channel list returned by `get.alarm.alarmin`.
 
     Attributes:
@@ -858,7 +865,7 @@ class DeviceAlarmScheduleDay:
 
 
 @dataclass(frozen=True)
-class DeviceAlarmScheduleInfo:
+class DeviceAlarmScheduleInfo(CgiResult):
     """Alarm schedule returned by one `get.alarm.*.schedule` command.
 
     Attributes:
@@ -879,7 +886,7 @@ class DeviceAlarmScheduleInfo:
 
 
 @dataclass(frozen=True)
-class DeviceHumanTraceInfo:
+class DeviceHumanTraceInfo(CgiResult):
     """Human-trace state reported by `get.humantrace.info`.
 
     Attributes:
@@ -896,7 +903,7 @@ class DeviceHumanTraceInfo:
 
 
 @dataclass(frozen=True)
-class DeviceMoveDetectionInfo:
+class DeviceMoveDetectionInfo(CgiResult):
     """Move-detection state reported by `get.movedetection.info`.
 
     Attributes:
@@ -913,7 +920,7 @@ class DeviceMoveDetectionInfo:
 
 
 @dataclass(frozen=True)
-class DevicePtzStateInfo:
+class DevicePtzStateInfo(CgiResult):
     """Pan/tilt position reported by `get.ptz.position`.
 
     The original app maps this response into `QvDevicePanTiltControlState`.
@@ -955,7 +962,7 @@ class DevicePtzPreset:
 
 
 @dataclass(frozen=True)
-class DevicePtzPresetInfo:
+class DevicePtzPresetInfo(CgiResult):
     """PTZ preset list reported by `get.ptz.preset`.
 
     Attributes:
@@ -972,7 +979,7 @@ class DevicePtzPresetInfo:
 
 
 @dataclass(frozen=True)
-class DeviceUpgradeVersionInfo:
+class DeviceUpgradeVersionInfo(CgiResult):
     """Latest firmware version reported by `get.system.upgradeversion`.
 
     The original app maps this response into `QvDeviceLatestVersionInfo`.
@@ -993,7 +1000,7 @@ class DeviceUpgradeVersionInfo:
 
 
 @dataclass(frozen=True)
-class DeviceUpgradeStatusInfo:
+class DeviceUpgradeStatusInfo(CgiResult):
     """Firmware upgrade status reported by `get.system.upgradestatus`.
 
     `status` follows the original app's `QvDeviceUpgradeStatusInfo` constants.
@@ -1016,7 +1023,7 @@ class DeviceUpgradeStatusInfo:
 
 
 @dataclass(frozen=True)
-class DeviceUpgradeProcessInfo:
+class DeviceUpgradeProcessInfo(CgiResult):
     """Firmware upgrade progress reported by `get.system.upgradeprocess`.
 
     Attributes:
@@ -1048,7 +1055,7 @@ class DeviceFpsChannelInfo:
 
 
 @dataclass(frozen=True)
-class DeviceFpsInfo:
+class DeviceFpsInfo(CgiResult):
     """FPS values reported by `get.encode.fps`.
 
     The original app maps this command into `QvDeviceFpsInfo`.
@@ -1082,7 +1089,7 @@ class DeviceSmartLightItem:
 
 
 @dataclass(frozen=True)
-class DeviceSmartLightInfo:
+class DeviceSmartLightInfo(CgiResult):
     """Smart-light room state reported by `get.smart.lightinfo`.
 
     The original app maps this command into `QvDeviceSmartLightInfo`.
@@ -1118,7 +1125,7 @@ class DeviceSoundLightChannelInfo:
 
 
 @dataclass(frozen=True)
-class DeviceSoundLightInfo:
+class DeviceSoundLightInfo(CgiResult):
     """Sound-and-light one-key control state.
 
     The original app maps this command into `QvDeviceSoundLightControlInfo`.
@@ -1162,7 +1169,7 @@ class DeviceLanInfo:
 
 
 @dataclass(frozen=True)
-class DeviceNetworkInfo:
+class DeviceNetworkInfo(CgiResult):
     """Network configuration reported by `get.network.config`.
 
     The original app maps the top-level `network` element into `QvDevice`
@@ -1218,7 +1225,7 @@ class DeviceNetworkTransferPolicy:
 
 
 @dataclass(frozen=True)
-class DeviceNetworkBaseInfo:
+class DeviceNetworkBaseInfo(CgiResult):
     """Extended network base settings reported by `get.network.base`.
 
     The original app requests this command for VSU devices and maps the
@@ -1262,7 +1269,7 @@ class DeviceNetworkBaseInfo:
 
 
 @dataclass(frozen=True)
-class DeviceGeneralInfo:
+class DeviceGeneralInfo(CgiResult):
     """General system settings reported by `get.system.general`.
 
     This is a read-only view of the original app's
@@ -1314,7 +1321,7 @@ class DeviceGeneralInfo:
 
 
 @dataclass(frozen=True)
-class DeviceCapabilitiesInfo:
+class DeviceCapabilitiesInfo(CgiResult):
     """Device capabilities reported by `get.system.ability`.
 
     Capability values are kept as integers because firmware builds may use
@@ -1422,7 +1429,7 @@ class DeviceVideoChannelInfo:
 
 
 @dataclass(frozen=True)
-class DeviceVideoConfigInfo:
+class DeviceVideoConfigInfo(CgiResult):
     """Video encode configuration reported by `get.encode`.
 
     This method is read-only in this project and mirrors the original app's
@@ -1442,7 +1449,7 @@ class DeviceVideoConfigInfo:
 
 
 @dataclass(frozen=True)
-class DeviceAllInfo:
+class DeviceAllInfo(CgiResult):
     """Broad device status returned by `get.device.status`.
 
     This CGI response is intentionally broad and firmware-dependent. Stable

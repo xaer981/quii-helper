@@ -9,7 +9,11 @@ from quii_helper.device.cgi.client import DEFAULT_CGI_USERNAME
 from quii_helper.device.http.transport import request_cgi
 from quii_helper.device.http.xml import parse_response_xml
 from quii_helper.device.security.auth import encode_device_password
-from quii_helper.support.error_codes import describe_error_code
+from quii_helper.support.device_result import DeviceResult
+from quii_helper.support.error_codes import (
+    DEVICE_UNLOCK_ERROR_CODES,
+    describe_error_code,
+)
 from quii_helper.support.errors import ConfigurationError, QuiiConnectionError
 
 COMMAND_OPEN_DOOR = "set.device.opendoor"
@@ -17,7 +21,7 @@ UnlockPasswordMode = Literal["auto", "plain", "sha256"]
 
 
 @dataclass(frozen=True)
-class CameraDoorOpenResult:
+class CameraDoorOpenResult(DeviceResult):
     """Device acknowledgement of a door-opening command.
 
     Attributes:
@@ -31,11 +35,12 @@ class CameraDoorOpenResult:
     error: int
     channel: int
     lock_number: int
+    _error_codes = DEVICE_UNLOCK_ERROR_CODES
 
     @property
     def accepted(self) -> bool:
         """Whether the device explicitly acknowledged the command as successful."""
-        return self.error == 0
+        return self.success
 
     @property
     def message(self) -> str:

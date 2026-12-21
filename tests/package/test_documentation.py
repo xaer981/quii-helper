@@ -23,6 +23,7 @@ from quii_helper import (
     Camera,
     CameraDeviceRecordFileInfo,
     CameraDeviceRecordListInfo,
+    CameraDeviceWifiListInfo,
     CameraStreamCredentials,
     ConfigurationError,
     QuiiConnectionError,
@@ -668,6 +669,26 @@ def test_api_documents_every_constructor_parameter() -> None:
         ), f"missing Camera constructor option: {name}"
 
 
+def test_documented_device_error_matches_cli_example(capsys) -> None:
+    guide = (ROOT / "docs/api.md").read_text(encoding="utf-8")
+    source = next(
+        block
+        for block in PYTHON_BLOCK.findall(guide)
+        if "result = camera.get_wifi_list()" in block
+    )
+    camera = Mock(spec=Camera)
+    result = CameraDeviceWifiListInfo(error=-8)
+    camera.get_wifi_list.return_value = result
+    exec(compile(source, "docs/api.md", "exec"), {"camera": camera})
+    message = capsys.readouterr().out.strip()
+    assert message == "[-8] Account is inactive."
+    assert message in guide
+    error = result.error_info
+    assert error is not None
+    detail = f"Device error [{error.code}] {error.name}: {error.message}"
+    assert detail in (ROOT / "docs/archive-cli.md").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     "error,completed,record_count,failed",
     [
@@ -700,8 +721,11 @@ def test_archive_download_example_checks_status_before_downloading(
     camera.list_record_files.return_value = CameraDeviceRecordListInfo(
         error=error, completed=completed, records=records
     )
+    reason = (
+        f"Device error [{error}] " if error else "Archive search incomplete"
+    )
     with (
-        pytest.raises(QuiiConnectionError, match="failed or incomplete")
+        pytest.raises(QuiiConnectionError, match=re.escape(reason))
         if failed
         else nullcontext()
     ):

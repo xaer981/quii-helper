@@ -303,8 +303,13 @@ def test_failed_queries_are_not_empty_results(watcher, phase, failure) -> None:
         "transport": QuiiConnectionError("transport error"),
     }[failure]
     read.side_effect = ([page()] if phase == "later" else []) + [result]
-    with pytest.raises(QuiiConnectionError):
+    with pytest.raises(QuiiConnectionError) as caught:
         list(camera.watch_archive_events(**VIDEO_WINDOW))
+    if failure == "device":
+        assert "error=-1" in str(caught.value)
+        assert "CGI_FAIL: Generic CGI command failure." in str(caught.value)
+    else:
+        assert "CGI_FAIL" not in str(caught.value)
     assert read.call_count == (2 if phase == "later" else 1)
     assert len(clock.sleeps) == (1 if phase == "later" else 0)
 

@@ -488,9 +488,14 @@ def _search_archive(
         else:
             problem = "LAN archive search failed. Check CGI connectivity, authentication and TLS settings."
         raise _PreflightError(problem) from None
-    if result.error != 0 or not result.completed:
+    error = result.error_info
+    if error is not None:
         raise _PreflightError(
-            "Archive query failed or is incomplete; no list was emitted. Narrow the calendar-day range or check --max-pages and device support."
+            f"Device error [{error.code}] {error.name}: {error.message}"
+        )
+    if not result.completed:
+        raise _PreflightError(
+            "Archive query is incomplete; no list was emitted. Narrow the calendar-day range or check --max-pages and device support."
         )
     records: list[DeviceRecordFileInfo] = []
     seen: set[tuple[str, ...]] = set()

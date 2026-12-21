@@ -170,7 +170,19 @@ configured TLS verification; failures do **not** trigger an insecure retry
 or cloud fallback. A warning is printed if
 `TLS_VERIFY=false` is already explicitly configured.
 
-If search fails, check the device's CGI address, authentication and TLS
+If the device rejects a search, `archive list` and the interactive
+`archive download` search report the [device code](api.md#error-codes) on
+stderr and exit with status 1. For example:
+
+```text
+Archive listing: FAIL. Device error [-8] CGI_ERROR_ACCOUNT_INACTIVE: Account is inactive.
+```
+
+The CLI shows the same code, name and message as Python's `result.error_info`.
+An incomplete search is reported separately. Neither failure prints a partial
+list, even with `--json`.
+
+If the device cannot be reached, check its CGI address, authentication and TLS
 settings. A transfer failure is separate: check the saved key/auth pair
 and the download limits. A save error points to the destination, including
 write permissions and filesystem support for hard links.

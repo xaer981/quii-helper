@@ -130,6 +130,7 @@ ROOT_PUBLIC_API = [
     "CameraDeviceVoiceMessageInfo",
     "CameraDeviceWifiListInfo",
     "ConfigurationError",
+    "DeviceErrorInfo",
     "LanDeviceCandidate",
     "MediaRenderError",
     "PreviewCaptureSettings",

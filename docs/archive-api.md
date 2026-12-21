@@ -89,7 +89,9 @@ there is no single native session. Its `pages` concatenate the attempted native
 pages. Explicit types retain their native session fields and empty `searches`.
 These diagnostics contain private metadata; do not post them unredacted.
 
-Check both `error` and `completed` before using records. `max_pages` must be a
+Check `result.success` before using records. It requires both `error == 0` and
+`completed=True`. A nonzero code has [`result.error_info`](api.md#error-codes);
+an incomplete search with code zero has `error_info=None`. `max_pages` must be a
 positive integer (not a boolean) and caps each
 type's expanded whole-day search, so a narrow requested interval can still
 require multiple pages. A page cap is not proof of a complete archive search.
@@ -170,7 +172,9 @@ duplicates are suppressed even if firmware returns overlapping results. Results
 retain video-then-picture query order, not a global timestamp sort. These are
 two sequential snapshots, not an atomic view of the device. Use explicit
 `"video"` or `"picture"` to reduce traffic or if the other type is unsupported;
-the watcher never silently ignores an unsupported type.
+the watcher never silently ignores an unsupported type. If the device rejects
+a search, the watcher stops with `QuiiConnectionError` including the device
+code, name and description.
 
 Configure `CAMERA_DEVICE_HOST` and local `AUTH_CODE`, or pass `device_host` and
 `auth_code` to `Camera`. A saved credential file's `auth_code` can be supplied
@@ -328,10 +332,11 @@ pictures = camera.list_record_files(
     channel_id=camera.config.channel,
     file_type="picture",
 )
-if pictures.error != 0 or not pictures.completed:
-    raise QuiiConnectionError(
-        f"Archive search failed or incomplete (error={pictures.error})"
-    )
+error = pictures.error_info
+if error is not None:
+    raise QuiiConnectionError(f"Device error {error}")
+if not pictures.completed:
+    raise QuiiConnectionError("Archive search incomplete")
 for entry in pictures.records:
     jpeg_bytes = camera.download_record(entry)
 ```
@@ -339,8 +344,9 @@ for entry in pictures.records:
 Replace the bounds with a narrow interval in the device's local clock. The
 literal lowercase `t`/`z` match both vHome and vEye Pro; they do not convert
 the clock to UTC. The list method uses the whole-day CGI search and exact
-interval filtering described above. Check both `error` and `completed` before
-using `records`: failed or incomplete searches can still contain partial entries.
+interval filtering described above. The example checks the two conditions
+behind `success` separately because failed or incomplete searches can still
+contain partial entries.
 A successful complete empty search simply downloads nothing.
 For videos, query with `file_type="video"`, then pass a returned entry to the
 same method, for example `camera.download_record(entry, timeout=120, max_bytes=67108864)`.

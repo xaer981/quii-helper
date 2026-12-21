@@ -278,6 +278,10 @@ Physical computer duplex quality and Vimar audio/talk remain unverified.
 [Setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md) / [API reference](https://github.com/xaer981/quii-helper/blob/main/docs/api.md) / [Changelog](https://github.com/xaer981/quii-helper/blob/main/CHANGELOG.md) / [Security](https://github.com/xaer981/quii-helper/blob/main/SECURITY.md) / [Contributing](https://github.com/xaer981/quii-helper/blob/main/CONTRIBUTING.md)
 
 Built an integration or tried another device? [Share a report](https://github.com/xaer981/quii-helper/issues).
+If the device rejects a command, share the code and name from
+[`result.error_info`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#error-codes),
+not the raw response or credentials.
+
 See [API stability and upgrades](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md)
 before updating an integration. Device support depends on firmware.
 

@@ -65,8 +65,8 @@ Public dataclass models describe their fields in their `Attributes` docstrings,
 available through IDE help or `help(type(result))`. Class/type hints are also
 part of the installed package; no checkout is needed for completion.
 
-For local CGI results, check `result.error` before interpreting other fields:
-zero means success. `None` usually means absent or unparseable data, not a
+For local CGI results, check [`result.success`](#error-codes) before interpreting
+other fields. `None` usually means absent or unparseable data, not a
 disabled feature. Empty strings/lists and parser fallback values likewise do
 not prove support, absence, or a physical state after a failed query.
 
@@ -692,7 +692,8 @@ for HTTPS. DEBUG exchange logging remains subject to the logging level.
 Additional arguments are shown in the tables; arguments with defaults are optional.
 
 Most responses expose `error` and `raw` (parsed response/raw XML or JSON).
-`error=0` is success; `-1` with empty content often indicates unsupported/rejected
+Check `success` before using the data and [`error_info`](#error-codes) for
+device errors. `-1` with empty content often indicates unsupported/rejected
 firmware functionality. XML and JSON CGI replies must contain one body with a
 single integer `error`. Decimal integer strings are accepted; JSON booleans
 and floats are not. Missing, malformed or ambiguous status raises
@@ -845,7 +846,8 @@ print(result.accepted, result.error, result.message)
 
 `accepted=True` requires an explicit numeric `<error>0</error>` response.
 It means the device acknowledged the command, not that the door physically
-moved. Error descriptions are command-specific.
+moved. `accepted` and `success` agree. The existing `message` still describes
+the acknowledgement; `error_info` is only set for a nonzero device code.
 
 Unknown capability in `auto` mode raises `ConfigurationError` **before** an
 opening command. The example permits the cloud capability query deliberately;
@@ -897,12 +899,45 @@ Exceptions and firmware rejection are different outcomes:
 or argument error is normalized into it. Do not hide programming errors with
 unconditional retry loops. Unlock failures require the special caution above.
 
-For numeric error interpretation, the internal diagnostic helper
-`quii_helper.support.error_codes.describe_error_code(code, domain="device_cgi")`
-preserves vendor-layer context. Its module path is not a public API.
-Use `domain="device_unlock"` for unlock results;
-the same integer can mean different things in different layers. Unknown codes
-are retained, not converted to success. Raw responses can contain private data.
+`result.error` keeps the original integer code, not an SDK equivalent.
+For a nonzero code, `result.error_info` gives you a printable description.
+For example, with a configured `camera`:
+
+```python
+result = camera.get_wifi_list()
+error = result.error_info
+if error is not None:
+    print(error)
+else:
+    print(len(result.networks))
+```
+
+For `<error>-8</error>` this prints `[-8] Account is inactive.`
+The immutable `DeviceErrorInfo` object (import it from `quii_helper`) also
+exposes three fields:
+
+| Field | Example | Meaning |
+| --- | --- | --- |
+| `error.code` | `-8` | Same integer as `result.error`. |
+| `error.name` | `CGI_ERROR_ACCOUNT_INACTIVE` | Command-specific symbolic name. |
+| `error.message` | `Account is inactive.` | English description without the raw response. |
+
+The same code can mean different things for different commands: `-4` is
+`CGI_ERROR_PASSWORD` in a regular CGI response but `FAIL_DEVICE_BUSY` for
+`open_door()`. Unknown codes keep their number and return `UNKNOWN_DEVICE_ERROR`
+and `Unknown device error.` instead of guessing a meaning.
+
+`success` and `error_info` are read-only properties, not new fields in
+`dataclasses.asdict(result)`. When `result.error == 0`, `error_info` is `None`.
+Use `result.success` to check the whole operation, because two results have
+additional requirements:
+
+- [Archive lists](archive-api.md) must also be complete (`completed=True`).
+- IoT command support requires both the outer cloud `result` and the inner
+  `error` to be zero. `error_info` describes only the inner code;
+  it has no verified mapping to CGI names.
+
+Report the command, error code and name, not the raw response or credentials.
 See [Troubleshooting](setup.md#troubleshooting) for common setup failures.
 
 ## Application Entry Point

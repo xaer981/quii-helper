@@ -2,6 +2,14 @@
 
 All notable changes will be documented in this file.
 
+## Unreleased
+
+- Device results keep their integer `error` and now expose `success` and
+  `error_info`. For nonzero codes, the immutable `DeviceErrorInfo` provides
+  the code, command-specific name and message without changing result fields.
+- Archive CLI searches and the archive watcher distinguish device rejection
+  from incomplete results and include command-specific error details.
+
 ## 1.0.0 - 2026-12-17
 
 The first stable release defines the [core API](docs/stability.md#what-applications-can-rely-on)
