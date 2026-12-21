@@ -299,6 +299,11 @@ Video-only timing remains unchanged. SPS/PPS are cached with a 4096-byte cap
 per NAL and exposed in SDP; A/V viewers are gated until a fresh keyframe.
 RTCP sender reports and cross-player lip-sync guarantees are not implemented.
 
+An [RTSP snapshot](api.md#snapshots-during-rtsp) takes the next IDR slices
+and current SPS/PPS before RTP delivery. The caller passes this single frame
+to FFmpeg over pipes. No GOP cache, second preview, RTSP loopback client or
+extra camera command is needed. A source reset cancels pending frame waits.
+
 RTSP DESCRIBE supplies `Content-Base` with a trailing slash and the request's
 authority, not the server's loopback fallback. SETUP matches canonical root,
 nested and trailing-slash paths for both tracks. Live PLAY omits speculative

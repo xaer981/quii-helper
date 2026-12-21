@@ -5,6 +5,9 @@ import socket
 import threading
 import time
 from base64 import b64encode
+from collections.abc import Iterator
+from concurrent.futures import Future
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,6 +22,7 @@ from quii_helper.streaming.rtp.h264 import (
     packetize_h264_access_unit,
 )
 from quii_helper.streaming.rtsp.client import RtspClient
+from quii_helper.support.errors import QuiiConnectionError
 
 MAX_RTSP_CLIENTS = 32
 
@@ -71,6 +75,9 @@ class RtspH264Server:
     )
     _sps: bytes = field(default=b"", init=False)
     _pps: bytes = field(default=b"", init=False)
+    _snapshot: Future[bytes] | None = field(
+        default=None, init=False, repr=False
+    )
     video_ready: threading.Event = field(
         default_factory=threading.Event, init=False, repr=False
     )
@@ -157,6 +164,24 @@ class RtspH264Server:
             + b64encode(self._pps).decode("ascii")
         )
 
+    @contextmanager
+    def snapshot_request(self) -> Iterator[Future[bytes]]:
+        """Reserve the next independently decodable frame, never a cached one."""
+        with self._clients_lock:
+            if not self._running or self._media_suspended:
+                raise QuiiConnectionError(
+                    "snapshot requires an active preview"
+                )
+            if self._snapshot is not None:
+                raise RuntimeError("A snapshot is already in progress")
+            request: Future[bytes] = Future()
+            self._snapshot = request
+        try:
+            yield request
+        finally:
+            with self._clients_lock:
+                self._snapshot = None
+
     def _reset_media(self) -> None:
         self.audio_ready.clear()
         self.video_ready.clear()
@@ -172,6 +197,8 @@ class RtspH264Server:
             if not self._running:
                 return
             self._media_suspended = True
+            if self._snapshot is not None:
+                self._snapshot.cancel()
             self._reset_media()
             clients = self._clients[:]
             self._clients.clear()
@@ -223,7 +250,17 @@ class RtspH264Server:
         if has_video:
             self.last_video_at = time.monotonic()
         if keyframe and self._sps and self._pps:
-            self.video_ready.set()
+            with self._clients_lock:
+                self.video_ready.set()
+                if self._snapshot is not None and not self._snapshot.done():
+                    # Preserve every IDR slice, including when SPS/PPS arrived
+                    # in an earlier access unit. JPEG encoding runs elsewhere.
+                    slices = [unit for unit in units if unit[0] & 31 == 5]
+                    self._snapshot.set_result(
+                        b"\x00\x00\x00\x01".join(
+                            [b"", self._sps, self._pps, *slices]
+                        )
+                    )
 
         for client in self._playing_clients():
             if not client.enqueue_rtp_packets(
@@ -271,6 +308,8 @@ class RtspH264Server:
             self.audio_ready.set()
             self.video_ready.set()
             self._running = False
+            if self._snapshot is not None:
+                self._snapshot.cancel()
             sock, self._sock = self._sock, None
             thread, self._accept_thread = self._accept_thread, None
             clients = list(self._clients)

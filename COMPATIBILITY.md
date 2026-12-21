@@ -12,7 +12,7 @@ distinguished below.
 
 | Device | App | Validation | Confirmed features and evidence |
 | --- | --- | --- | --- |
-| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Snapshots, MP4 capture, RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Per-feature tests and limits are described below; archived JPEG remains unverified on Tantos. |
+| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Standalone snapshots, [JPEG snapshots during RTSP](#tantos-snapshots-during-rtsp), MP4 capture, RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
 | Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7). Integration release `0.7.3` pins `quii-helper==0.9.0`; see the CI results and hardware limits below. |
 | Intelbras Allo wT7, reported model `IDS94B1W` | Allo Plus | Community verified | LAN live capture, HTTPS archive listing, and complete 1280x720 archive JPEG download with `protocol="pipelined"`, [confirmed by ricfwolff on 2026-11-02](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434) using `main` commit `1d6d81d`. |
@@ -127,6 +127,28 @@ It makes no cloud requests during download and does not open live preview.
 Archived-video download, default-protocol JPEG, current high-level
 talk, and door control on `IDS94B1W` remain unverified. No maintainer hardware
 test or camera-WAN-isolation test is implied by this report.
+
+### Tantos Snapshots During RTSP
+
+On 2026-12-21, a Raspberry Pi ARM64 ran the development source against
+panel 2, stream 1 (`high`), with `audio=True` and `reconnect=False`. One
+FFmpeg viewer kept decoding video while both [snapshot methods](docs/api.md#snapshots-during-rtsp)
+used the same LAN preview. Both JPEGs decoded at 1888x1080.
+
+| Method | Output | Elapsed | Video frames decoded during the call |
+| --- | --- | --- | --- |
+| `session.snapshot()` | File | 0.977 s | 19 |
+| `session.snapshot_bytes()` | In memory | 2.930 s | 59 |
+
+System-call tracing showed one TCP connection to the intercom and one
+loopback viewer connection. The camera socket stayed the same throughout.
+The viewer decoded 230 frames over 11.4 seconds without decoder errors;
+the sender recorded no gaps in video RTP sequence numbers. These are sample
+timings, not latency guarantees. Audio continuity was not measured.
+
+The separate cloud bootstrap required a temporary TLS verification exception.
+The LAN preview and snapshots made no cloud requests. This test did not cover
+cloud/P2P preview, archive downloads or other devices.
 
 ### Tantos LAN Talk: Speech And Reply
 
@@ -309,7 +331,8 @@ installation works there. See the
 For cloud/P2P preview, the extracted asset must have the verified vHome 2.2 **arm64-v8a** layout
 on every host. It is read as data, not executed. Other ABIs/builds require
 explicit native verification. JPEG/MP4 additionally needs FFmpeg on `PATH`;
-RTSP and local CGI do not.
+RTSP playback and local CGI do not. Taking a JPEG from an RTSP session
+still requires FFmpeg.
 
 Direct LAN TCP playback uses supplied IP/auth code/stream key and
 does not require that asset. Only the AES-256/SHA256 profile without separate

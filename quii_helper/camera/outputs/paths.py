@@ -1,4 +1,10 @@
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from quii_helper.io.paths import (
+    release_output_reservation,
+    timestamped_output_base,
+)
 
 
 def validate_output_path(
@@ -24,3 +30,28 @@ def output_base_from_path(output_path: str | Path | None) -> Path | None:
         return None
     path = Path(output_path)
     return path.with_suffix("") if path.suffix else path
+
+
+def write_snapshot(jpeg: bytes, target: Path | None, data_dir: Path) -> Path:
+    """Reserve automatic names and replace explicit targets only after writing."""
+    if target is None:
+        base = timestamped_output_base(data_dir)
+        try:
+            target = base.with_suffix(".jpg")
+            with target.open("xb") as output:
+                output.write(jpeg)
+            return target
+        finally:
+            release_output_reservation(base)
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with NamedTemporaryFile(dir=target.parent, delete=False) as temp:
+            temporary = Path(temp.name)
+            temp.write(jpeg)
+        temporary.replace(target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return target
