@@ -129,7 +129,7 @@ def test_udp_receiver_failure_stops_rtsp_producer_and_cleans_session(
     context.__exit__ = Mock(return_value=False)
     stream.connector.open_preview.return_value = context
     monkeypatch.setattr(
-        "quii_helper.camera.streaming.rtsp.PreviewPacketProcessor", Mock()
+        "quii_helper.camera.streaming.rtsp.live_processor", Mock()
     )
     ready = threading.Event()
     stream.status = lambda message: (

@@ -548,6 +548,40 @@ def test_saved_key_example_forces_lan_without_bootstrap_or_door(
     assert KEY not in output and AUTH not in output
 
 
+@pytest.mark.parametrize("cancel", [True, False])
+def test_clip_example_records_only_after_enter(tmp_path, monkeypatch, cancel):
+    module = importlib.import_module("examples.lan_rtsp_clip")
+    monkeypatch.chdir(tmp_path)
+    credentials().save(tmp_path / "data" / "stream_credentials.json")
+    monkeypatch.setattr(
+        module, "load_config", lambda: cloud_config(device_host="127.0.0.1")
+    )
+    camera_cls = MagicMock(spec=Camera)
+    monkeypatch.setattr(module, "Camera", camera_cls)
+    camera = camera_cls.return_value
+    context = camera.serve_rtsp.return_value
+    stream = context.__enter__.return_value
+
+    def trigger(prompt):
+        stream.wait_ready.assert_called_once_with()
+        stream.save_video.assert_not_called()
+        if cancel:
+            raise EOFError
+        return ""
+
+    monkeypatch.setattr("builtins.input", trigger)
+    module.main()
+    assert camera_cls.call_args.kwargs["config"].connection_mode == "lan"
+    camera.serve_rtsp.assert_called_once_with(buffer_seconds=10)
+    camera.fetch_stream_credentials.assert_not_called()
+    camera.open_door.assert_not_called()
+    context.__exit__.assert_called_once()
+    if cancel:
+        stream.save_video.assert_not_called()
+    else:
+        stream.save_video.assert_called_once_with(15, prebuffer_seconds=10)
+
+
 @pytest.mark.parametrize("cache_state", ["missing", "invalid"])
 def test_saved_key_example_never_bootstraps_when_cache_cannot_be_loaded(
     tmp_path, monkeypatch, cache_state

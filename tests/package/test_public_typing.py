@@ -10,6 +10,7 @@ import pytest
 IMPORTS = """
 from pathlib import Path
 
+from quii_helper import Camera
 from quii_helper.camera.streaming import CameraRtspStream
 from quii_helper.config import AutonomousConfig
 """
@@ -21,6 +22,9 @@ from quii_helper.config import AutonomousConfig
         (
             """
 def inspect_session(session: CameraRtspStream) -> tuple[int, bool, AutonomousConfig]:
+    session.wait_ready(timeout_seconds=10)
+    clip: Path = session.save_video(5, prebuffer_seconds=2, output_path="door.mp4")
+    image: bytes = Camera().snapshot_bytes(timeout_seconds=10)
     path: Path = session.snapshot("visitor.jpg")
     jpeg: bytes = session.snapshot_bytes(timeout_seconds=10)
     frames: int = session.stats['h264']['frames']

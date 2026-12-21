@@ -18,9 +18,9 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
 
 ## One Camera, Several Possibilities
 
-- **Watch and capture:** stream to VLC, take JPEG snapshots from the same
-  preview or record MP4 separately.
-  RTSP audio is opt-in; MP4 includes audio when the stream supplies supported G.711.
+- **Watch and capture:** stream to VLC, take JPEG snapshots and record MP4
+  clips from one preview. Optionally include a few seconds before an event.
+  RTSP audio and recording history are off by default.
 - **Listen and talk:** receive audio or start a two-way conversation on the
   same preview with the [Python API](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#computer-conversation-experimental).
 - **Browse and integrate:** list or download archived JPEG/MP4 in the terminal
@@ -190,17 +190,20 @@ closes the session on Ctrl+C, and `wait()` propagates background failures.
 For a trusted LAN, the Python API can explicitly bind
 `host="0.0.0.0"` and connect to the server's LAN IP, not `0.0.0.0`.
 
-**Need a JPEG while streaming?** Inside the `with` block, before `session.wait()`,
-use `session.snapshot("visitor.jpg")` or `session.snapshot_bytes()`.
-Both [reuse the active preview](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#snapshots-during-rtsp)
-without opening a second camera connection.
+**Already streaming?** Use the session inside the `with` block, before
+`session.wait()`. This avoids opening a second camera connection.
 
-For standalone captures, `camera.snapshot()` and
-`camera.save_video(duration_seconds=15)` open their own preview and return a
-`pathlib.Path`. JPEG and MP4 require FFmpeg; default outputs go to `./data/`.
-The 15 seconds are a
-[collection window](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#timing):
-if frames arrive slowly, the MP4 can be shorter.
+| Output | Active preview | Standalone (opens a preview) |
+| --- | --- | --- |
+| JPEG file | `session.snapshot()` | `camera.snapshot()` |
+| JPEG bytes | `session.snapshot_bytes()` | `camera.snapshot_bytes()` |
+| MP4 file | `session.save_video(15)` | `camera.save_video(15)` |
+
+JPEG and MP4 require FFmpeg. Files default to `./data/`. The 15 seconds are a
+[collection window](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#timing), not a guaranteed playback length.
+For [clips with pre-event video](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#recording-during-rtsp),
+start RTSP with `buffer_seconds=10` and call `session.save_video(15, prebuffer_seconds=10)`.
+Session clips include audio only if you enabled `audio=True` and the preview supplies it.
 
 </details>
 

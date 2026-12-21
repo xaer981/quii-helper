@@ -4,6 +4,12 @@ All notable changes will be documented in this file.
 
 ## Unreleased
 
+- Return a standalone JPEG in memory with `camera.snapshot_bytes()`, without
+  writing media files or starting RTSP.
+- Use `session.wait_ready()` and `session.save_video()` to record MP4 from
+  the running preview. Opt into bounded pre-event history with `buffer_seconds`
+  and request it per clip with `prebuffer_seconds`. Session audio follows
+  `serve_rtsp(audio=True)`. Existing defaults and standalone recordings are unchanged.
 - Take JPEG snapshots from a running RTSP preview with `session.snapshot()`
   (file) or `session.snapshot_bytes()` (memory). Both use FFmpeg without
   opening another camera connection.
