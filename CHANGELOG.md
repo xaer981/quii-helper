@@ -2,22 +2,36 @@
 
 All notable changes will be documented in this file.
 
-## Unreleased
+## 1.2.0 - 2026-12-29
 
-- Add [`quii-helper probe`](docs/setup.md#lan-stream-probe) for one bounded
-  LAN preview with existing credentials. Compare full-window FPS with the
-  rate between the first and last video frames. Check resolution, H.264
-  pixel and display aspect ratios, audio format changes and gaps, with optional
-  redacted JSON. `doctor` stays offline.
-- Add optional [`square_pixels=True`](docs/api.md#jpeg-proportions) to
-  `snapshot()` and `snapshot_bytes()` on the camera and active session.
-  Correct JPEG proportions without changing RTSP or MP4.
-- Keep the first H.264 unit when a frame mixes three- and four-byte Annex B
-  prefixes. This prevents missing decoder parameters and snapshot timeouts.
+Measure what the camera sends over LAN and correct squeezed JPEGs without
+changing the RTSP stream or MP4 recordings.
+
+### LAN Stream Diagnostics
+
+- Run [`quii-helper probe`](docs/setup.md#lan-stream-probe) with your saved
+  credentials to open one short LAN preview. Check resolution, H.264 pixel
+  and display aspect ratios, audio format and gaps. `doctor` stays offline.
+- Compare full-window FPS with the rate between the first and last frames.
+  Add `--json` for a redacted report. Check `audio.format_changed` even if
+  each audio frame uses a supported format.
+
+### Media Compatibility
+
+- Pass [`square_pixels=True`](docs/api.md#jpeg-proportions) to `snapshot()`
+  or `snapshot_bytes()` on the camera or active session. JPEGs use the
+  declared H.264 pixel aspect ratio when available, never a guessed ratio.
+- Preserve the first H.264 unit when a frame mixes three- and four-byte
+  Annex B prefixes. This prevents snapshot timeouts caused by a missing SPS.
 - Accept a zero channel count as mono for incoming 8000 Hz G.711 A-law and
   mu-law audio in RTSP, MP4, archive downloads, listening and talk.
   [Audio frames](docs/audio.md#incoming-channel-count) expose the effective
   count separately from the original header.
+
+### Upgrading From 1.1.0
+
+Keep your existing settings, saved credentials and archive lists. JPEGs keep
+their original dimensions by default. RTSP audio remains opt-in.
 
 ## 1.1.0 - 2026-12-21
 
