@@ -7,11 +7,13 @@ All notable changes will be documented in this file.
 - Add [`quii-helper probe`](docs/setup.md#lan-stream-probe) for one bounded
   LAN preview with existing credentials. Compare full-window FPS with the
   rate between the first and last video frames. Check resolution, H.264
-  pixel and display aspect ratios, audio format and gaps, with optional
+  pixel and display aspect ratios, audio format changes and gaps, with optional
   redacted JSON. `doctor` stays offline.
 - Add optional [`square_pixels=True`](docs/api.md#jpeg-proportions) to
   `snapshot()` and `snapshot_bytes()` on the camera and active session.
   Correct JPEG proportions without changing RTSP or MP4.
+- Keep the first H.264 unit when a frame mixes three- and four-byte Annex B
+  prefixes. This prevents missing decoder parameters and snapshot timeouts.
 - Accept a zero channel count as mono for incoming 8000 Hz G.711 A-law and
   mu-law audio in RTSP, MP4, archive downloads, listening and talk.
   [Audio frames](docs/audio.md#incoming-channel-count) expose the effective

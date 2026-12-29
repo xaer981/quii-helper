@@ -1,5 +1,7 @@
 """Capture a JPEG using CAMERA_CHANNEL and CAMERA_STREAM from .env.
 
+In LAN mode set STREAM_KEY and AUTH_CODE in the environment or .env.
+This script does not read the JSON file saved by bootstrap.
 CAMERA_STREAM accepts "high", "low", or numeric ids; quality is not overridden.
 Use `jpeg = camera.snapshot_bytes(timeout_seconds=10)` instead of the file
 call to receive bytes. During RTSP, use the session's methods instead.

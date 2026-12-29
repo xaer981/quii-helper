@@ -1,5 +1,7 @@
 """Serve RTSP until interrupted, using CAMERA_CHANNEL and CAMERA_STREAM.
 
+In LAN mode set STREAM_KEY and AUTH_CODE in the environment or .env.
+For the JSON file saved by bootstrap, run python -m examples.lan_rtsp instead.
 Set CAMERA_STREAM=high (main stream) or low (lower bandwidth) in .env;
 numeric stream ids remain supported. This example does not override quality.
 """

@@ -1091,7 +1091,13 @@ See [Troubleshooting](setup.md#troubleshooting) for common setup failures.
 ## Application Entry Point
 
 Bundled examples require a checkout or extracted source distribution, run
-from its root after installation/configuration:
+from its root after installation/configuration.
+
+**Already saved `data/stream_credentials.json` with `bootstrap`?** Use
+`python -m examples.lan_rtsp` for playback. For a JPEG or MP4, [load the saved
+pair](#stream-key-bootstrap-and-persistence) and call `camera.snapshot()` or
+`camera.save_video(15)`. The three environment-based examples below do not
+load that file.
 
 | Command | Effect |
 | --- | --- |
@@ -1099,9 +1105,9 @@ from its root after installation/configuration:
 | `python -m examples.call_events` | Experimental: read one cloud history page; may create an alarm reader session. |
 | `python -m examples.watch_call_events` | Experimental: poll the first cloud history page every five seconds for up to three minutes; baseline and in-memory deduplication, no door commands. |
 | `python -m examples.watch_archive_events` | Reuse the saved JSON for CGI auth, ask for the monitor's current time, then poll `CAMERA_CHANNEL` every five seconds for three minutes. Requires the LAN host and device-side saving; no cloud, downloads, preview or door commands. |
-| `python -m examples.snapshot` | Capture one JPEG. |
-| `python -m examples.save_video` | Record the example's default 30-second collection window. |
-| `python -m examples.serve_rtsp` | Serve RTSP on localhost port `8554`. |
+| `python -m examples.snapshot` | Capture one JPEG. LAN requires `STREAM_KEY` and `AUTH_CODE` in the environment or `.env`. |
+| `python -m examples.save_video` | Record a 30-second window by default. LAN requires `STREAM_KEY` and `AUTH_CODE` in the environment or `.env`. |
+| `python -m examples.serve_rtsp` | Serve RTSP on localhost port `8554`. LAN requires `STREAM_KEY` and `AUTH_CODE` in the environment or `.env`. |
 | `python -m examples.cloud_key_rtsp` | Explicit cloud login/key fetch, save/reload `data/stream_credentials.json`, then serve LAN-only RTSP. Each run contacts cloud first. |
 | `python -m examples.lan_rtsp` | Load `data/stream_credentials.json` and serve LAN-only RTSP; never fetch or renew a key, even if cloud settings are present. |
 | `python -m examples.lan_rtsp_clip` | Offer LAN RTSP, buffer up to 10 seconds, then record a video-only clip on Enter using the same preview. Requires FFmpeg. |

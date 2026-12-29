@@ -14,6 +14,7 @@ import pytest
 
 from quii_helper import Camera, CameraCaptureError, QuiiConnectionError
 from quii_helper.camera.runtime import lan_capture
+from quii_helper.cli.probe import run_probe
 from quii_helper.protocols.tcp.codec.message_codec import decode_tcp_header
 from quii_helper.streaming.rtp.h264 import annexb_nal_units
 from quii_helper.streaming.rtsp.recording import Clip
@@ -440,6 +441,25 @@ def test_standalone_square_pixels_from_one_preview(tmp_path, file):
     assert list(tmp_path.iterdir()) == (
         [tmp_path / "door.jpg"] if file else []
     )
+
+
+def test_mixed_annexb_prefixes_preserve_geometry_for_probe_and_snapshot(
+    tmp_path, capsys
+):
+    units = annexb_nal_units(_encode_color_frame("960x1080", "2/1"))
+    assert units[0][0] & 31 == 7
+    frame = b"\x00\x00\x01" + b"\x00\x00\x00\x01".join(units)
+    packet = _cpacket(frame, height=1080)
+    packets = [media(packet[:22]), media(packet[22:])]
+    with local_camera(packets) as (port, _):
+        assert run_probe(config(stream_port=port), 1, json_output=True) == 0
+    video = json.loads(capsys.readouterr().out)["video"]
+    assert video["sample_aspect_ratio"] == "2:1"
+    with local_camera(packets) as (port, _):
+        jpeg = camera_for(port, tmp_path).snapshot_bytes(
+            timeout_seconds=2, square_pixels=True
+        )
+    assert _jpeg_size(jpeg) == b"mjpeg,1920,1080,1:1,16:9"
 
 
 def test_session_square_pixels_is_per_snapshot_not_per_preview(

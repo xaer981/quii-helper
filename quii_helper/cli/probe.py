@@ -119,6 +119,11 @@ class _Audio(_Track):
     sample_rate: int | None = None
     raw_channels: int | None = None
     effective_channels: int | None = None
+    format_changed: bool = False
+
+    def __post_init__(self) -> None:
+        # Keep the last valid format out of the serialized report.
+        self._last_format: tuple[int, int, int] | None = None
 
     def observe(self, frame: dict[str, Any], elapsed: float) -> None:
         self.received(elapsed)
@@ -133,6 +138,10 @@ class _Audio(_Track):
         else:
             self.codec = audio.codec_name
             self.effective_channels = audio.effective_channels
+            current = audio.codec, audio.sample_rate, audio.effective_channels
+            if self._last_format is not None and current != self._last_format:
+                self.format_changed = True
+            self._last_format = current
             status = "supported" if audio.is_g711_8khz_mono else "unsupported"
         self.status = (
             status if self.frames == 1 or self.status == status else "mixed"
@@ -213,11 +222,17 @@ def _print_tracks(video: _Video, audio: _Audio) -> None:
             "bold red",
         )
     if audio.frames:
+        stable = audio.status == "supported" and not audio.format_changed
         print_status(
             f"Audio: {audio.status} | {audio.codec} | {audio.sample_rate} Hz | "
             f"channels {audio.raw_channels} raw, {audio.effective_channels or 'unknown'} effective",
-            "bold green" if audio.status == "supported" else "yellow",
+            "bold green" if stable else "yellow",
         )
+        if audio.format_changed:
+            print_status(
+                "  Audio format changed: RTSP audio may stop or MP4 may lose audio.",
+                "yellow",
+            )
         print(f"  {_timing(audio)}")
     else:
         print_status("Audio: no frames observed in this window.", "yellow")

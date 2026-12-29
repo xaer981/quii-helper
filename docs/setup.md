@@ -189,6 +189,13 @@ assumes a 16:9 display. If a viewer ignores SAR, try
   `invalid` means unusable metadata and `mixed` means more than one of these
   outcomes. Format fields describe the last audio frame. At 8000 Hz, G.711
   with a raw channel count of zero is treated as mono (effective count 1).
+- **Audio format changed** (`audio.format_changed` in JSON) warns when the
+  codec, sample rate or effective channel count changed between valid frames.
+  For example, switching from G.711 A-law to mu-law can interrupt RTSP or
+  leave an MP4 without sound even if both formats are `supported`. Going from
+  0 to 1 raw channels in the same 8 kHz G.711 stream is still mono. Invalid
+  frames are skipped for this comparison. With fewer than two valid frames
+  the flag is `false`: no change was observed.
 - **Timing:** first and last arrivals are relative to play, not the camera
   clock. Each track counts gaps of at least one second between complete frames
   or from its final frame to the end. `max_gap_seconds` includes shorter

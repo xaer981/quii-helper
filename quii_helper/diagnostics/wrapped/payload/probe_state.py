@@ -25,7 +25,7 @@ def payload_embedded_probe_context(
 def leading_annexb_payload(
     leading: bytes, *, start4: int, start3: int
 ) -> bytes:
-    if start4 >= 0:
+    if start4 >= 0 and (start3 < 0 or start4 < start3):
         return leading[start4:]
     if start3 < 0:
         return b""
