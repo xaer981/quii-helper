@@ -424,10 +424,37 @@ The JSON report separates the two connections:
 | `preview_channel` / `preview_stream` / `talk_channel` | The configured preview panel/stream and the normalized talk selector actually used. Selecting a talk channel does not change the preview channel. |
 | `status` / `errors` | Probe completion or a sanitized failure stage/type; partial statistics survive failure. `completed` with zero audio is a useful diagnostic result, not confirmed talk support. |
 
-Observation lasts ten seconds **after talk readiness**, in addition to
+By default, observation lasts ten seconds **after talk readiness**, in addition to
 connection startup deadlines. Ctrl+C closes both connections. Diagnostic
 memory/media budgets are bounded; see [protocol notes](protocol-notes.md#receive-only-talk-diagnostics).
 The production `talk()` / `start_talk()` readiness policy is unchanged.
+
+#### Compare Preview Audio Before And After D0
+
+If talk starts but neither connection delivers audio, close other clients
+and run this once with the same preview channel, stream and saved credentials:
+
+```shell
+python -m examples.diagnose_lan_talk --compare-d0 > talk-d0.json
+```
+
+This mode waits for a video frame, **not sound**, before opening talk. It
+observes both connections for 10 seconds, requests that the talk socket stop
+receiving audio (`0x0D`, enable `0`), then observes the same connections for
+another 10 seconds after acknowledgment. It never sends silence or speech.
+
+- Check `handshake.d_status` (initial D1) and `d0_comparison.d0_status`
+  (D0). A zero means the command was accepted, not that sound was received.
+  If D0 fails or times out, check `errors`; there is no `after` window.
+- Compare `d0_comparison.before.preview` with `d0_comparison.after.preview`
+  and the corresponding `talk` counters. Look for continuing `video_frames`,
+  new `audio_frames` (E3), nonzero `audio_bytes` and no `invalid_audio_frames`.
+  The separate `pending` window covers the request through its acknowledgment.
+- Audio appearing only after D0 is evidence for a possible receive route,
+  not proof that the outdoor speaker works. No audio in either window does
+  not rule out a device that requires a real call or outgoing media.
+
+#### Compare Channels And Identities
 
 The default talk selector is `65535`. To compare it with an explicit channel,
 keep the same preview settings and identity profile and run sequentially:

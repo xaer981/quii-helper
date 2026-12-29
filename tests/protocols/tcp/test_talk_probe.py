@@ -109,6 +109,7 @@ def test_talk_starts_without_preview_audio_and_never_sends_media(sockets):
     )
     report = run(factory)
     assert report["status"] == "completed" and not report["errors"]
+    assert "d0_comparison" not in report
     assert report["talk_startup_completed"]
     assert report["codec"] == 4 and report["handshake"]["codec_mask"] == 3
     assert report["handshake"]["c_status"] == 0
@@ -292,6 +293,114 @@ def test_no_audio_is_not_a_fabricated_handshake_failure(sockets):
     assert report["preview"]["first_audio_seconds"] is None
 
 
+def on_d0(sock, *responses):
+    """Release scripted replies only after the actual receive-off request."""
+    send = sock.sendall
+
+    def sendall(wire):
+        send(wire)
+        if len(sock.sent) > 1:
+            header = decrypt(wire[:32])
+            if header[0] == 0x0D and header[13] == 0:
+                sock.chunks.extend(responses)
+
+    sock.sendall = sendall
+
+
+def test_compare_d0_counts_only_completed_frames_in_each_window(
+    sockets, monkeypatch
+):
+    factory, (preview, talk) = sockets(
+        preview=[media(_cpacket(b"video"))],
+        talk=[reply(11), reply(12), reply(13), audio_wire(b"before")],
+    )
+    on_d0(talk, audio_wire(b"pending"), reply(13))
+    parsed = threading.Event()
+    feed = probe._Traffic.feed
+    recv = LanTalkSession.recv_message
+
+    def signal_after_feed(traffic, message):
+        feed(traffic, message)
+        if message["payload"].endswith(b"after"):
+            parsed.set()
+
+    def receive(session, *, timeout):
+        if not session.receiving and not parsed.is_set():
+            # Synchronize with the preview reader, not a scheduler delay.
+            preview.chunks.append(audio_wire(b"after"))
+            assert parsed.wait(2)
+        return recv(session, timeout=timeout)
+
+    monkeypatch.setattr(probe._Traffic, "feed", signal_after_feed)
+    monkeypatch.setattr(LanTalkSession, "recv_message", receive)
+    report = run(factory, compare_d0=True, talk_channel=2)
+    assert report["status"] == "completed" and not report["errors"]
+    assert report["handshake"]["d_status"] == 0
+    result = report["d0_comparison"]
+    assert result["d0_status"] == 0
+    assert result["before"]["talk"]["audio_bytes"] == len(b"before")
+    assert result["pending"]["talk"]["audio_bytes"] == len(b"pending")
+    assert result["after"]["talk"]["audio_frames"] == 0
+    assert result["before"]["preview"]["audio_frames"] == 0
+    assert result["pending"]["preview"]["audio_frames"] == 0
+    assert result["after"]["preview"]["audio_bytes"] == len(b"after")
+    assert report["preview"]["audio_frames"] == 1
+    assert report["talk"]["audio_frames"] == 2
+    assert not report["audio_transmitted"] and not report["microphone_used"]
+    headers = [decrypt(wire[:32]) for wire in talk.sent[1:]]
+    assert [h[0] for h in headers] == [11, 12, 13, 13]
+    assert [h[13] for h in headers[1:]] == [1, 1, 0]
+    assert struct.unpack_from("<H", headers[-1], 11)[0] == 2
+    assert len(preview.sent) == 2
+    assert "synthetic-auth" not in json.dumps(report)
+
+
+@pytest.mark.parametrize(
+    "responses,status",
+    [
+        ([reply(13, status=8)], 8),
+        ([reply(13, bad_sha=True)], None),
+        ([], None),
+    ],
+)
+def test_bad_or_missing_d0_has_no_after_window(sockets, responses, status):
+    factory, (_, talk) = sockets(preview=[media(_cpacket(b"video"))])
+    on_d0(talk, *responses)
+    report = run(factory, compare_d0=True)
+    assert report["status"] == "failed"
+    assert report["errors"][0]["stage"] == "d0_ack"
+    assert report["talk_startup_completed"]
+    assert report["handshake"]["d_status"] == 0
+    result = report["d0_comparison"]
+    assert result["d0_status"] == status
+    assert "before" in result and "pending" in result
+    assert "after" not in result
+    assert len(talk.sent) == 5
+
+
+def test_compare_d0_requires_video_but_not_audio(sockets):
+    factory, (_, talk) = sockets(preview=[audio_wire()])
+    report = run(factory, compare_d0=True)
+    assert report["status"] == "failed"
+    assert report["errors"][0]["stage"] == "preview_video"
+    assert not talk.sent and not report["talk_startup_completed"]
+    assert report["d0_comparison"] == {"d0_status": None}
+
+
+def test_d0_must_be_explicit_boolean():
+    factory = Mock()
+    with pytest.raises(ValueError, match="compare_d0"):
+        run(factory, compare_d0="false")
+    factory.assert_not_called()
+
+
+def test_interrupted_d0_closes_both_sockets(sockets):
+    factory, (_, talk) = sockets(preview=[media(_cpacket(b"video"))])
+    on_d0(talk, KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        run(factory, compare_d0=True)
+
+
 @pytest.mark.parametrize(
     "responses,key,value",
     [
@@ -451,7 +560,10 @@ def test_example_uses_saved_key_for_lan_only_without_microphone(
     )
     factory, pair = sockets()
 
-    def diagnose(used_config, *, duration_seconds, talk_channel, profile):
+    def diagnose(
+        used_config, *, duration_seconds, talk_channel, profile, compare_d0
+    ):
+        assert compare_d0 is False
         assert duration_seconds == 10
         return probe.diagnose_lan_talk(
             used_config,
@@ -477,6 +589,7 @@ def test_example_uses_saved_key_for_lan_only_without_microphone(
     assert used_config.channel == 2 and used_config.stream == 3
     assert diagnostic.call_args.kwargs == {
         "duration_seconds": 10,
+        "compare_d0": False,
         "talk_channel": expected,
         "profile": profile,
     }
@@ -494,6 +607,34 @@ def test_example_uses_saved_key_for_lan_only_without_microphone(
     assert all(
         struct.unpack_from("<H", h, 11)[0] == expected for h in headers[1:]
     )
+
+
+def test_example_compare_d0_is_opt_in(sockets, monkeypatch, capsys):
+    from examples import diagnose_lan_talk as example
+
+    factory, (_, talk) = sockets(preview=[media(_cpacket(b"video"))])
+    on_d0(talk, reply(13))
+    monkeypatch.setattr(
+        example.CameraStreamCredentials, "load", lambda _: config()
+    )
+    monkeypatch.setattr(example, "load_config", config)
+
+    def diagnose(used_config, *, duration_seconds, **options):
+        assert duration_seconds == 20
+        return probe.diagnose_lan_talk(
+            used_config,
+            duration_seconds=0.02,
+            transport_factory=factory,
+            **options,
+        )
+
+    monkeypatch.setattr(example, "diagnose_lan_talk", diagnose)
+    example.main(["--compare-d0"])
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "completed"
+    assert report["d0_comparison"]["d0_status"] == 0
+    assert report["d0_comparison"]["after"]["preview"]["audio_frames"] == 0
+    assert report["talk_channel"] == 65535
 
 
 @pytest.mark.parametrize(

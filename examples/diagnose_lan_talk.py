@@ -27,8 +27,16 @@ def _talk_channel(value: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Print sanitized ten-second diagnostics; do not refresh the saved key."""
+    """Print sanitized diagnostics; do not refresh the saved key."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--compare-d0",
+        action="store_true",
+        help=(
+            "wait for video, then observe 10 s before and 10 s after the "
+            "D0 receive-off ACK on the same connections; send no audio"
+        ),
+    )
     parser.add_argument(
         "--profile",
         choices=("current", "vhome", "veye"),
@@ -56,7 +64,8 @@ def main(argv: list[str] | None = None) -> None:
     try:
         report = diagnose_lan_talk(
             config,
-            duration_seconds=10,
+            duration_seconds=20 if args.compare_d0 else 10,
+            compare_d0=args.compare_d0,
             talk_channel=args.talk_channel,
             profile=args.profile,
         )

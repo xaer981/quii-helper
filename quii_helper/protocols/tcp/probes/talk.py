@@ -95,6 +95,19 @@ class _Traffic:
         else:
             counts[key] += 1
 
+    def frame_counts(self) -> dict[str, int]:
+        """Snapshot completed frames without resetting the parser or limits."""
+        with self._lock:
+            return {
+                key: self._counts[key]
+                for key in (
+                    "video_frames",
+                    "audio_frames",
+                    "invalid_audio_frames",
+                    "audio_bytes",
+                )
+            }
+
     def summary(self) -> dict[str, Any]:
         with self._lock:
             return {
@@ -124,6 +137,7 @@ def diagnose_lan_talk(
     *,
     duration_seconds: float = 10.0,
     talk_channel: int = 65535,
+    compare_d0: bool = False,
     profile: str = "current",
     client_id: str = "",
     transport_factory: TcpTransportFactory = TcpSocketTransport,
@@ -131,16 +145,20 @@ def diagnose_lan_talk(
     """Observe preview and talk separately, without waiting for preview audio.
 
     Uses a saved LAN key/auth pair only. Setup/Open/C1/D1 and keepalives are
-    sent, never A2 media, microphone data, cloud requests or device settings.
+    sent, plus one D0 if explicitly requested. Never sends A2 media,
+    microphone data, cloud requests or device settings.
     Opening talk reserves a conversation slot and may contend with an app;
     this is receive-only diagnostics, not a side-effect-free CGI query.
 
     Args:
         config: Valid LAN config; channel/stream select the preview panel.
         duration_seconds: Observation after talk becomes ready, 0 < N <= 60.
-            Connection stages additionally use config.connect_timeout.
+            Split equally in comparison mode. Connection, first video and
+            receive-toggle ACK stages additionally use config.connect_timeout.
         talk_channel: Native generic selector 65535, or an explicit panel id.
             No automatic selector retries or fallback are performed.
+        compare_d0: Wait for preview video, then compare both sources before
+            and after disabling talk-side reception on the same connection.
         profile: Explicit identity comparison: current keeps path/empty IDs;
             vhome uses config.oem without commas for both CustomIDs; veye
             additionally sends the same ClientID on both connections.
@@ -166,6 +184,8 @@ def diagnose_lan_talk(
         raise ValueError(
             "duration_seconds must be finite and between 0 and 60"
         )
+    if not isinstance(compare_d0, bool):
+        raise ValueError("compare_d0 must be a boolean")
     validate_lan_config(config)
     selector = normalize_talk_channel(talk_channel)
     if profile not in ("current", "vhome", "veye"):
@@ -197,6 +217,7 @@ def diagnose_lan_talk(
     startup_completed = False
     observation_started: float | None = None
     observation_seconds = 0.0
+    windows: dict[str, Any] = {}
 
     def failed(where: str, error: Exception) -> None:
         cause = error.__cause__
@@ -227,6 +248,64 @@ def diagnose_lan_talk(
                 except Exception as close_error:
                     failed("talk_close", close_error)
 
+    def observe(seconds: float) -> None:
+        assert talk is not None
+        deadline = time.monotonic() + seconds
+        while not stopped.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                talk.recv_message(timeout=min(remaining, 0.1))
+            except TimeoutError:
+                continue
+
+    def compare_receive_off() -> None:
+        nonlocal stage
+        assert talk is not None
+        sources = {"preview": preview_traffic, "talk": talk_traffic}
+        baseline = {k: v.frame_counts() for k, v in sources.items()}
+        since = time.monotonic()
+
+        def finish(name: str) -> None:
+            nonlocal since
+            now = time.monotonic()
+            window: dict[str, Any] = {"seconds": round(now - since, 3)}
+            for source, traffic in sources.items():
+                counts = traffic.frame_counts()
+                window[source] = {
+                    k: n - baseline[source][k] for k, n in counts.items()
+                }
+                baseline[source] = counts
+            windows[name] = window
+            since = now
+
+        stage = "before_d0"
+        try:
+            observe(duration_seconds / 2)
+        finally:
+            finish("before")
+        if stopped.is_set():
+            return
+        stage = "d0_ack"
+        try:
+            talk.request_receive(False)
+            # recv_message enforces the toggle deadline even under media load.
+            while talk.receive_pending and not stopped.is_set():
+                try:
+                    talk.recv_message(timeout=0.1)
+                except TimeoutError:
+                    continue
+        finally:
+            finish("pending")
+        if stopped.is_set():
+            return
+        stage = "after_d0"
+        try:
+            observe(duration_seconds / 2)
+        finally:
+            finish("after")
+
     try:
         preview = LanTcpSession(
             config,
@@ -245,6 +324,18 @@ def diagnose_lan_talk(
         )
         stage = "preview_open"
         preview.open()
+        if compare_d0:
+            stage = "preview_video"
+            deadline = time.monotonic() + config.connect_timeout
+            while not preview_traffic.frame_counts()["video_frames"]:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("no preview video before talk")
+                try:
+                    message = preview.recv_message(timeout=remaining)
+                except TimeoutError:
+                    continue
+                preview_traffic.feed(message)
         reader = Thread(
             target=read_preview, name="quii-talk-probe-preview", daemon=True
         )
@@ -254,16 +345,11 @@ def diagnose_lan_talk(
             talk.open()
             startup_completed = True
             observation_started = time.monotonic()
-            deadline = observation_started + duration_seconds
             stage = "talk_receive"
-            while not stopped.is_set():
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                try:
-                    talk.recv_message(timeout=min(remaining, 0.1))
-                except TimeoutError:
-                    continue
+            if compare_d0:
+                compare_receive_off()
+            else:
+                observe(duration_seconds)
     except Exception as error:
         failed(stage, error)
     finally:
@@ -287,7 +373,7 @@ def diagnose_lan_talk(
             errors.append(failures.get_nowait())
         except Empty:
             break
-    return {
+    report = {
         "status": "failed" if errors else "completed",
         "identity_profile": profile,
         "identity": {
@@ -312,3 +398,9 @@ def diagnose_lan_talk(
         "talk": talk_traffic.summary(),
         "errors": errors,
     }
+    if compare_d0:
+        report["d0_comparison"] = {
+            "d0_status": talk.receive_status if talk else None,
+            **windows,
+        }
+    return report

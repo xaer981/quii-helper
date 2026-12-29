@@ -320,9 +320,23 @@ One preview reader and the calling talk reader each own a separate CFrame
 packer. A diagnostic-only observer sees validated talk messages during Open
 as well as after ready, once per wire message; dequeuing early media does
 not count it twice. Startup failure preserves these counters but not payloads.
-No microphone/playback backend, A2 transmission, receive toggle, cloud login
-or automatic retry is invoked. Setup/Open/C1/D1 and ordinary keepalives are
-active control traffic and may reserve device resources.
+No microphone/playback backend, A2 transmission, cloud login or automatic
+retry is invoked. Setup/Open/C1/D1 and ordinary keepalives are active
+control traffic and may reserve device resources.
+
+Only [`--compare-d0`](api.md#compare-preview-audio-before-and-after-d0)
+adds a receive toggle. The [Vimar bridge report](https://github.com/skibuddy67/vimar-viewdoor-ha/commit/8434c75be4a08dabf1b4cb014512b7e8d6e403f7)
+describes E3 on preview after turning off talk-side reception. Its bridge
+also uses a different Open body and sends 64 ms silence blocks. This probe
+does neither: it isolates D0 after video and D1, without assuming that D0
+routes audio on every device. This is not a verified K40955 fix.
+
+The two equal observation windows exclude startup and the D0 acknowledgment
+interval. Counters reflect when each frame is assembled, not when it was
+captured. The parsers and byte budgets span all windows. Top-level totals
+include startup and in-flight frames; `observation_seconds` includes the
+acknowledgment interval. The D0 status is recorded separately from D1 and
+only after reply validation. Both sockets close at the end of the run.
 
 Each source has a 1 MiB message/partial-frame limit, 32 MiB total media budget
 and at most 16 codec-format and dimension buckets; these are diagnostic policy,

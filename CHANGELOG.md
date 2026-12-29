@@ -9,6 +9,9 @@ being stabilized.
 
 ### Added
 
+- Opt-in `--compare-d0` in the receive-only LAN talk diagnostic. Compare
+  preview and talk audio before and after a receive-off request without
+  sending media or changing normal talk startup.
 - Explicit `--talk-channel` for the receive-only LAN talk diagnostic. Preserve
   generic `65535` by default and native alias `0`; validate before loading
   settings/credentials. Channel selection is independent of the preview panel

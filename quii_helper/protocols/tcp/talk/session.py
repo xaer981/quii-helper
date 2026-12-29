@@ -83,6 +83,7 @@ class LanTalkSession:
         self.codec: int | None = None
         self.full_packet = False
         self.receiving = False
+        self.receive_status: int | None = None
         self._pending_receive: bool | None = None
         self._receive_deadline = 0.0
         self._pending_header: DecodedTcpHeader | None = None
@@ -193,6 +194,7 @@ class LanTalkSession:
         self._check_ready()
         if self.receive_pending:
             raise QuiiConnectionError("LAN talk receive request is pending")
+        self.receive_status = None
         self._pending_receive = enabled
         self._receive_deadline = time.monotonic() + self.config.connect_timeout
         try:
@@ -310,7 +312,11 @@ class LanTalkSession:
             0x0C: "c_status",
             0x0D: "d_status",
         }.get(kind)
-        if status_key is not None:
+        # A later receive toggle must not overwrite the initial D1 result.
+        if kind == 0x0D and self.ready:
+            if self.receive_pending:
+                self.receive_status = raw[11]
+        elif status_key is not None:
             self._handshake[status_key] = raw[11]
         if kind and raw[11]:
             raise QuiiConnectionError(
