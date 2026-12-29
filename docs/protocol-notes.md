@@ -316,6 +316,13 @@ and current SPS/PPS before RTP delivery. The caller passes this single frame
 to FFmpeg over pipes. No GOP cache, second preview, RTSP loopback client or
 extra camera command is needed. A source reset cancels pending frame waits.
 
+For [JPEG proportions](api.md#jpeg-proportions), the library reads the
+H.264 SPS cropping rectangle and VUI `aspect_ratio_idc` (including
+`Extended_SAR`). The [probe](setup.md#lan-stream-probe) also checks the
+result against the last nonzero CPacket dimensions. This is metadata
+inspection, not validation of the full bitstream. Only the opt-in JPEG
+renderer scales pixels; the SPS sent to RTSP viewers is not rewritten.
+
 [RTSP clips](api.md#recording-during-rtsp) reuse compressed access units and,
 when enabled, G.711 frames before RTP delivery. The optional time-based history
 holds at most 64 MiB / 16,384 frames. Each clip holds at most 256 MiB / 65,536

@@ -15,7 +15,11 @@ from quii_helper.camera.outputs.paths import (
     write_snapshot,
 )
 from quii_helper.camera.outputs.recording import write_recording
-from quii_helper.camera.runtime.live import live_processor, validate_timeout
+from quii_helper.camera.runtime.live import (
+    live_processor,
+    validate_square_pixels,
+    validate_timeout,
+)
 from quii_helper.camera.streaming.conversation import CameraConversationSession
 from quii_helper.camera.streaming.talk import CameraTalkSession
 from quii_helper.media.h264.io.ffmpeg import render_h264_jpeg
@@ -213,7 +217,9 @@ class CameraRtspStream:
                 raise TimeoutError("Timed out waiting for RTSP readiness")
             self.wait(timeout=min(remaining, PRODUCER_WAIT_INTERVAL_SECONDS))
 
-    def snapshot_bytes(self, *, timeout_seconds: float = 5.0) -> bytes:
+    def snapshot_bytes(
+        self, *, timeout_seconds: float = 5.0, square_pixels: bool = False
+    ) -> bytes:
         """Return a fresh JPEG from this preview without opening a connection.
 
         No RTSP viewer or audio is required. FFmpeg runs in the caller.
@@ -221,12 +227,14 @@ class CameraRtspStream:
         Args:
             timeout_seconds: Positive time budget in seconds for waiting
                 for the next H.264 keyframe and converting it to JPEG.
+            square_pixels: Correct an explicit H.264 pixel aspect ratio for
+                this JPEG only. Keep the frame size if the ratio is unknown.
 
         Returns:
             JPEG bytes without writing any files.
 
         Raises:
-            ValueError: Invalid timeout.
+            ValueError: Invalid timeout or square_pixels flag.
             QuiiConnectionError: Preview stopped or is reconnecting while waiting.
             CameraCaptureError: The keyframe wait exhausted the time budget.
             MediaRenderError: FFmpeg was unavailable, failed or timed out.
@@ -234,6 +242,7 @@ class CameraRtspStream:
                 is waiting for a frame or rendering it.
         """
         validate_timeout(timeout_seconds)
+        validate_square_pixels(square_pixels)
         if threading.current_thread() is self._thread:
             raise RuntimeError("snapshot cannot block the preview producer")
         if self._stop_event.is_set():
@@ -254,13 +263,16 @@ class CameraRtspStream:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise CameraCaptureError("Snapshot timed out before rendering")
-            return render_h264_jpeg(frame, timeout=remaining)
+            return render_h264_jpeg(
+                frame, timeout=remaining, square_pixels=square_pixels
+            )
 
     def snapshot(
         self,
         output_path: str | Path | None = None,
         *,
         timeout_seconds: float = 5.0,
+        square_pixels: bool = False,
     ) -> Path:
         """Save a fresh JPEG using `snapshot_bytes()` on this preview.
 
@@ -271,16 +283,20 @@ class CameraRtspStream:
                 can be replaced. Omit for a timestamped file in `data_dir`.
             timeout_seconds: Seconds for frame selection and conversion,
                 excluding file I/O.
+            square_pixels: Correct an explicit H.264 pixel aspect ratio
+                for this JPEG only.
 
         Returns:
             Absolute path to the saved JPEG.
 
         Raises:
-            ValueError: Invalid suffix, symlink target or invalid timeout.
+            ValueError: Invalid suffix, symlink target, timeout or flag.
             OSError: The file could not be written.
         """
         target = session_output_path(output_path, ".jpg")
-        jpeg = self.snapshot_bytes(timeout_seconds=timeout_seconds)
+        jpeg = self.snapshot_bytes(
+            timeout_seconds=timeout_seconds, square_pixels=square_pixels
+        )
         return write_snapshot(jpeg, target, self.data_dir)
 
     def save_video(

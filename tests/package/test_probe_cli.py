@@ -12,6 +12,7 @@ from quii_helper.cli import probe
 from tests.camera.test_lan_media import local_camera
 from tests.media.audio.test_frames import audio_cpacket
 from tests.media.frames.test_parsing import _cpacket
+from tests.media.h264.test_geometry import ANAMORPHIC
 from tests.protocols.tcp.test_lan_session import (
     KEY,
     ScriptedSocket,
@@ -116,6 +117,10 @@ def test_single_preview_redacted_json_with_compound_and_split_packets(
             "codec": "h264",
             "width": 960,
             "height": 576,
+            "sample_aspect_ratio": None,
+            "display_aspect_ratio": None,
+            "display_width": None,
+            "display_height": None,
             "measured_fps": 1.0,
             "stream_fps": 1.0,
             "first_frame_seconds": 0.0,
@@ -171,6 +176,51 @@ def test_audio_outcome_does_not_hide_video(
         assert audio["max_gap_seconds"] is None
 
 
+@pytest.mark.parametrize("as_json", [True, False])
+def test_sps_geometry_survives_fragmentation_and_dimensionless_delta_frames(
+    monkeypatch, capsys, as_json
+):
+    first = _cpacket(ANAMORPHIC, height=1080)
+    delta = _cpacket(b"private", frame_tag=0xE0, width=0, height=0)
+    camera(monkeypatch, media(first[:27]), media(first[27:] + delta))
+    assert cli.main(["probe", "--json"] if as_json else ["probe"]) == 0
+    output = capsys.readouterr().out
+    if as_json:
+        video = json.loads(output)["video"]
+        assert (video["width"], video["height"]) == (960, 1080)
+        assert video["sample_aspect_ratio"] == "2:1"
+        assert video["display_aspect_ratio"] == "16:9"
+        assert (video["display_width"], video["display_height"]) == (
+            1920,
+            1080,
+        )
+    else:
+        assert "960x1080" in output
+        assert "SAR: 2:1 | DAR: 16:9 | Display: 1920x1080" in output
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        _cpacket(b"\x00\x00\x01\x67bad", height=1080),
+        _cpacket(b"new-size", width=640, height=480),
+        _cpacket(ANAMORPHIC, height=1080, codec=0x20),
+        _cpacket(ANAMORPHIC, height=576),  # CPacket disagrees with SPS.
+    ],
+)
+def test_probe_never_mixes_geometry_across_profiles(
+    monkeypatch, capsys, later
+):
+    camera(monkeypatch, media(_cpacket(ANAMORPHIC, height=1080) + later))
+    assert cli.main(["probe", "--json"]) == 0
+    video = json.loads(capsys.readouterr().out)["video"]
+    assert video["frames"] == 2
+    assert (
+        video["sample_aspect_ratio"] is video["display_aspect_ratio"] is None
+    )
+    assert video["display_width"] is video["display_height"] is None
+
+
 def test_readable_report_does_not_use_nominal_fps(monkeypatch, capsys):
     camera(
         monkeypatch,
@@ -185,6 +235,7 @@ def test_readable_report_does_not_use_nominal_fps(monkeypatch, capsys):
         "stream 1",
         "h265",
         "960x576",
+        "SAR: N/A | DAR: N/A | Display: N/A",
         "0.50 measured FPS",
         "N/A stream FPS",
         "g711_alaw",
@@ -195,6 +246,14 @@ def test_readable_report_does_not_use_nominal_fps(monkeypatch, capsys):
         assert fragment in output
     assert HOST not in output and "private-" not in output
     assert not list(Path.cwd().iterdir())
+
+
+def test_no_video_has_no_inferred_geometry(monkeypatch, capsys):
+    camera(monkeypatch, media(audio_cpacket()))
+    assert cli.main(["probe"]) == 1
+    output = capsys.readouterr().out
+    assert "no complete frames" in output
+    assert "SAR:" not in output and "Display:" not in output
 
 
 @pytest.mark.parametrize("json_output", [False, True])

@@ -24,9 +24,10 @@ from quii_helper.config import AutonomousConfig
 def inspect_session(session: CameraRtspStream) -> tuple[int, bool, AutonomousConfig]:
     session.wait_ready(timeout_seconds=10)
     clip: Path = session.save_video(5, prebuffer_seconds=2, output_path="door.mp4")
-    image: bytes = Camera().snapshot_bytes(timeout_seconds=10)
-    path: Path = session.snapshot("visitor.jpg")
-    jpeg: bytes = session.snapshot_bytes(timeout_seconds=10)
+    file: Path = Camera().snapshot(square_pixels=True)
+    image: bytes = Camera().snapshot_bytes(timeout_seconds=10, square_pixels=True)
+    path: Path = session.snapshot("visitor.jpg", square_pixels=True)
+    jpeg: bytes = session.snapshot_bytes(timeout_seconds=10, square_pixels=True)
     frames: int = session.stats['h264']['frames']
     buffered: int = session.stats['h264']['cframe_pack']['trailing_partial_bytes']
     active: bool = session.stats['talk_active']

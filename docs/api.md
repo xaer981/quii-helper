@@ -226,8 +226,8 @@ methods instead.
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
-| `snapshot(timeout_seconds=5.0, output_path=None)` | `Path` | Save one JPEG; stop when enough decodable media is available. |
-| `snapshot_bytes(timeout_seconds=5.0)` | `bytes` | Return a JPEG via FFmpeg pipes, without starting RTSP or writing media files. |
+| `snapshot(timeout_seconds=5.0, output_path=None, square_pixels=False)` | `Path` | Save one JPEG; stop when enough decodable media is available. |
+| `snapshot_bytes(timeout_seconds=5.0, square_pixels=False)` | `bytes` | Return a JPEG via FFmpeg pipes, without starting RTSP or writing media files. |
 | `save_video(duration_seconds, output_path=None)` | `Path` | Collect video for the requested window and render MP4. |
 | `record(duration_seconds, output_path=None)` | `Path` | Alias for `save_video()`. |
 | `capture(...)` | `CameraCaptureResult` | Select artifacts and inspect the structured summary. |
@@ -245,6 +245,35 @@ For an in-memory image, use `jpeg = camera.snapshot_bytes(timeout_seconds=10)`
 **instead of** the file call. It waits for a complete keyframe after setup,
 closes the preview and gives FFmpeg a separate timeout of the same length.
 No packet diagnostics are saved, even when enabled for `capture()`.
+
+### JPEG Proportions
+
+By default, snapshots keep the original frame size. If a viewer ignores
+non-square pixels, pass `square_pixels=True` to a JPEG method.
+For a standalone snapshot:
+
+```python
+path = camera.snapshot(output_path="data/front.jpg", square_pixels=True)
+```
+
+For bytes, use `camera.snapshot_bytes(square_pixels=True)` instead.
+Already streaming? Use `session.snapshot()` or `session.snapshot_bytes()`
+with the same keyword on the [active session](#snapshots-during-rtsp).
+
+FFmpeg scales the width once, while encoding the JPEG. A 960x1080 frame
+with sample aspect ratio (SAR) 2:1 becomes 1920x1080 with square pixels.
+A 640x480 frame with SAR 1:1 stays 640x480. Do not apply a second stretch
+in your application. Check the [LAN probe](setup.md#lan-stream-probe) first.
+
+The width is rounded to the nearest pixel; height is unchanged. No scaling
+is requested for missing or unusable H.264 aspect metadata or a target over
+8192 pixels on either side or 16,777,216 pixels total. This is not a forced
+16:9 mode. RTSP, MP4, archive downloads and `capture()` are unaffected.
+
+With the option enabled, `camera.snapshot()` uses the same in-memory
+capture and separate rendering timeout as `camera.snapshot_bytes()`,
+then writes the JPEG. It does not save raw H.264 or packet diagnostics.
+Use a regular file, not a symlink, for the destination.
 
 ### Timing
 
@@ -414,8 +443,8 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.wait_ready(timeout_seconds=15)` | Wait for `ready`, including after a reconnect. Returns `None` on success. A `TimeoutError` leaves the stream open; producer errors propagate. |
 | `session.playback_started` | Whether the stream has become ready at least once in the current run. Stays true during recovery; use `session.ready` to check whether viewers can connect now. |
 | `session.stats` | Current RTSP/H.264 counters and `talk_active`. |
-| `session.snapshot(output_path=None, timeout_seconds=5.0)` | Save a [JPEG from this preview](#snapshots-during-rtsp) and return its absolute `Path`. |
-| `session.snapshot_bytes(timeout_seconds=5.0)` | Return a fresh JPEG as `bytes` without writing any files. |
+| `session.snapshot(output_path=None, timeout_seconds=5.0, square_pixels=False)` | Save a [JPEG from this preview](#snapshots-during-rtsp) and return its absolute `Path`. |
+| `session.snapshot_bytes(timeout_seconds=5.0, square_pixels=False)` | Return a fresh JPEG as `bytes` without writing any files. |
 | `session.save_video(duration_seconds, output_path=None, prebuffer_seconds=0)` | [Record MP4](#recording-during-rtsp) from this preview and return its absolute `Path`. |
 | `session.wait(timeout=None)` | Wait for completion; re-raise producer failure; remain responsive to `Ctrl+C`. A timeout alone does not close the stream. |
 | `session.close()` | Request cancellation and release the listener; also called by the context manager. |
@@ -459,6 +488,7 @@ Use the handle from `camera.serve_rtsp()`, not `camera.snapshot()`. This works
 with a LAN or cloud/P2P preview, with or without audio. Neither method makes
 another device connection, signs in again or needs a viewer such as VLC.
 Only JPEG conversion requires [FFmpeg](setup.md#media-prerequisites).
+Both methods support [square-pixel correction](#jpeg-proportions) per call.
 
 This standalone LAN example takes **two different pictures** and keeps
 streaming until Ctrl+C. If your application already has a `session`, use only
@@ -473,7 +503,7 @@ camera = Camera(config=saved.lan_config(load_config()), status=print)
 try:
     with camera.serve_rtsp(port=8554) as session:
         session.wait_ready()
-        jpeg = session.snapshot_bytes(timeout_seconds=10)
+        jpeg = session.snapshot_bytes(timeout_seconds=10, square_pixels=True)
         path = session.snapshot("data/visitor.jpg", timeout_seconds=10)
         print(f"First JPEG: {len(jpeg)} bytes. Second JPEG: {path}")
         session.wait()

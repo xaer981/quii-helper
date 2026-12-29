@@ -157,6 +157,27 @@ all arrive at the same instant. Rates use unrounded arrival times. For
 short or bursty samples, try a longer window and check the gap counts.
 See the [Tantos comparison](../COMPATIBILITY.md#tantos-lan-stream-probe).
 
+**Is the picture too narrow?** The camera's reported frame size
+(`video.width`, `video.height`) is not necessarily its display size.
+For example, a 960x1080 H.264 frame can have pixels twice as wide as they
+are tall. The report then shows:
+
+```text
+  SAR: 2:1 | DAR: 16:9 | Display: 1920x1080
+```
+
+| Output | JSON field under `video` | Meaning |
+| --- | --- | --- |
+| SAR | `sample_aspect_ratio` | Width to height of one pixel. `1:1` means square pixels. |
+| DAR | `display_aspect_ratio` | Aspect ratio of the whole picture, accounting for SAR. |
+| Display | `display_width`, `display_height` | Estimated square-pixel size at the original height, not extra camera detail. |
+
+These four fields are `N/A` (`null` in JSON) if there is no usable H.264
+aspect information, including H.265, missing or conflicting frame sizes
+and [out-of-bounds dimensions](api.md#jpeg-proportions). The probe never
+assumes a 16:9 display. If a viewer ignores SAR, try
+[`square_pixels=True` for JPEGs](api.md#jpeg-proportions).
+
 **Other measurements:**
 
 - **Video:** the last reported codec and last nonzero frame dimensions.
@@ -788,8 +809,9 @@ ffmpeg -version
 
 Neither pip nor QUII Helper installs FFmpeg. RTSP playback, raw H.264, metadata
 queries and door control do not need it. Standalone capture can retain raw
-H.264 after a rendering failure. RTSP snapshots and `camera.snapshot_bytes()`
-use pipes. RTSP clip rendering removes temporary files even on failure.
+H.264 after a rendering failure. RTSP snapshots, `camera.snapshot_bytes()`
+and `camera.snapshot(square_pixels=True)` use pipes. RTSP clip rendering
+removes temporary files even on failure.
 
 ## Cloud Region And Auth URL
 

@@ -13,6 +13,7 @@ from quii_helper.media.audio import CameraAudioFrame
 from quii_helper.media.cpacket.header import cpacket_codec_name
 from quii_helper.media.frames.assembler_state import VIDEO_FRAME_TAGS
 from quii_helper.media.frames.cframe_pack import QuiiCFramePack
+from quii_helper.media.h264.core.geometry import find_sps, sps_geometry
 from quii_helper.protocols.tcp.live.session import (
     LanTcpConnectError,
     LanTcpRejectedError,
@@ -72,14 +73,35 @@ class _Video(_Track):
     codec: str | None = None
     width: int | None = None
     height: int | None = None
+    sample_aspect_ratio: str | None = None
+    display_aspect_ratio: str | None = None
+    display_width: int | None = None
+    display_height: int | None = None
     measured_fps: float = 0.0
     stream_fps: float | None = None
 
     def observe(self, frame: dict[str, Any], elapsed: float) -> None:
         self.received(elapsed)
+        previous = self.codec, self.width, self.height
         self.codec = cpacket_codec_name(frame["codec"])
         if frame["width"] and frame["height"]:
             self.width, self.height = frame["width"], frame["height"]
+        sps = find_sps(frame["bitstream"]) if self.codec == "h264" else None
+        if sps is None and previous == (self.codec, self.width, self.height):
+            return
+        self.sample_aspect_ratio = self.display_aspect_ratio = None
+        self.display_width = self.display_height = None
+        geometry = sps_geometry(sps) if sps else None
+        if geometry is None or (geometry.width, geometry.height) != (
+            self.width,
+            self.height,
+        ):
+            return
+        sar, dar = geometry.sar, geometry.dar
+        self.sample_aspect_ratio = f"{sar.numerator}:{sar.denominator}"
+        self.display_aspect_ratio = f"{dar.numerator}:{dar.denominator}"
+        self.display_width = geometry.display_width
+        self.display_height = geometry.height
 
     def finish(self, seconds: int) -> None:
         self.measured_fps = round(self.frames / seconds, 2)
@@ -174,6 +196,15 @@ def _print_tracks(video: _Video, audio: _Audio) -> None:
             f"Video: {video.codec} | {size} | "
             f"{video.measured_fps:.2f} measured FPS | {rate} stream FPS",
             "bold green",
+        )
+        display = (
+            f"{video.display_width}x{video.display_height}"
+            if video.display_width
+            else "N/A"
+        )
+        print(
+            f"  SAR: {video.sample_aspect_ratio or 'N/A'} | "
+            f"DAR: {video.display_aspect_ratio or 'N/A'} | Display: {display}"
         )
         print(f"  {_timing(video)}")
     else:

@@ -31,6 +31,11 @@ def validate_timeout(timeout_seconds: float) -> None:
         raise ValueError("timeout_seconds must be finite and positive")
 
 
+def validate_square_pixels(square_pixels: bool) -> None:
+    if not isinstance(square_pixels, bool):
+        raise ValueError("square_pixels must be a boolean")
+
+
 def live_processor(
     settings: PreviewCaptureSettings,
     data_dir: Path,
@@ -66,9 +71,12 @@ def capture_jpeg(
     data_dir: Path,
     emit: Callable[[object], None],
     timeout_seconds: float,
+    *,
+    square_pixels: bool = False,
 ) -> bytes:
     """Close the one-shot preview before invoking FFmpeg over pipes."""
     validate_timeout(timeout_seconds)
+    validate_square_pixels(square_pixels)
     headers = H264Headers()
     assembler = H264LiveAssembler()
     keyframe = b""
@@ -115,4 +123,6 @@ def capture_jpeg(
                     break
     if not keyframe:
         raise CameraCaptureError("Snapshot timed out waiting for a keyframe")
-    return render_h264_jpeg(keyframe, timeout=timeout_seconds)
+    return render_h264_jpeg(
+        keyframe, timeout=timeout_seconds, square_pixels=square_pixels
+    )

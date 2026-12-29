@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from quii_helper.media.audio.recording import AudioRecording
+from quii_helper.media.h264.core.geometry import find_sps, sps_geometry
 from quii_helper.media.h264.io.ffmpeg_state import (
     decodable_mp4_skip_reason,
     ffmpeg_input_rate_args,
@@ -19,8 +20,18 @@ from quii_helper.media.h264.io.ffmpeg_state import (
 from quii_helper.support.errors import MediaRenderError
 
 
-def render_h264_jpeg(keyframe: bytes, *, timeout: float) -> bytes:
+def render_h264_jpeg(
+    keyframe: bytes, *, timeout: float, square_pixels: bool = False
+) -> bytes:
     """Decode one self-contained Annex B frame over pipes, without files."""
+    filters: list[str] = []
+    if square_pixels:
+        geometry = sps_geometry(find_sps(keyframe) or b"")
+        if geometry is not None and geometry.sar != 1:
+            filters = [
+                "-vf",
+                f"scale={geometry.display_width}:{geometry.height},setsar=1",
+            ]
     try:
         result = subprocess.run(
             [
@@ -33,6 +44,7 @@ def render_h264_jpeg(keyframe: bytes, *, timeout: float) -> bytes:
                 "h264",
                 "-i",
                 "pipe:0",
+                *filters,
                 "-frames:v",
                 "1",
                 "-c:v",
