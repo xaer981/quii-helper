@@ -561,11 +561,14 @@ session or opening password. It also does not store/discover the current IP.
 Do not use a file belonging to another device.
 
 Saved-key LAN RTSP has maintainer validation on Tantos and community reports
-for Vimar K40955 and Intelbras Allo wT7. The Intelbras Home Assistant integration
-uses its own credential bootstrap and audio/image workarounds; its full feature
-set does not establish support for every Camera API in an unmodified package.
-See [Compatibility](../COMPATIBILITY.md) for exact model IDs, tested versions,
-per-feature scope and prerequisites. Vimar audio remains unresolved.
+for Vimar K40955 and Intelbras Allo wT7. [Community integrations](../README.md#used-by)
+also report video on [Vimar K40960 and K42955](../COMPATIBILITY.md#vimar-view-door)
+and video with incoming audio on [VIDOS M11W-X](../COMPATIBILITY.md#vidos-m11w-x).
+The [wT7 integration](../COMPATIBILITY.md#ids9478aw-home-assistant-integration)
+obtains credentials itself and applies audio and image workarounds. Check
+[Compatibility](../COMPATIBILITY.md) before assuming the same setup works
+with the standalone CLI. Audio on the K40955 remains unresolved.
+
 The Tantos investigation also confirmed that an old key can stop working and
 an explicitly fetched replacement can restore media. Maximum key lifetime,
 reboot persistence and operation with the camera's own Internet access blocked

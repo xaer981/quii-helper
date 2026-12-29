@@ -14,6 +14,9 @@ distinguished below.
 | --- | --- | --- | --- |
 | Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | [LAN stream probe](#tantos-lan-stream-probe), standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, [PCM during video-only RTSP](#tantos-pcm-during-video-only-rtsp), [shared-preview speech/reply](#tantos-lan-talk-speech-and-reply), archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
+| Vimar K40960 (Elvox 40960) | VIEW Door | Community integration | [Live video in Home Assistant](#vimar-view-door). Firmware not reported. |
+| Vimar K42955 | VIEW Door | Community integrations | [Live video on three firmware builds](#vimar-view-door). Snapshot and dual-input tests used different setups. |
+| VIDOS M11W-X | VIDOS X | Community integration | [LAN RTSP video with G.711 audio](#vidos-m11w-x) on one monitor. |
 | Intelbras Allo wT7, revision not specified | Allo Plus | Community tested on hardware | [Home Assistant with quii-helper 1.1.0](#wt7-live-view-and-snapshots) produced JPEGs while idle and during HLS playback. Live view resumed after idle release. Audio was not tested. |
 | Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](#ids9478aw-home-assistant-integration). See the integration-specific workarounds below. |
 | Intelbras Allo wT7, reported model `IDS94B1W` | Allo Plus | Community verified | LAN live capture, HTTPS archive listing, and complete 1280x720 archive JPEG download with `protocol="pipelined"`, [confirmed by ricfwolff on 2026-11-02](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434) using `main` commit `1d6d81d`. |
@@ -62,12 +65,39 @@ See the [2026-10-31 report](https://github.com/xaer981/quii-helper/issues/5#issu
 This does not establish a hardware resolution limit; receive audio and talk
 remain under investigation rather than confirmed working features.
 
-Local `get.device.streamkey` has not succeeded in the reported Vimar tests or
+Local `get.device.streamkey` has not succeeded in the reported K40955 tests or
 our Tantos investigation; this does not establish a firmware-level ban.
 Initial key acquisition still uses cloud. The reporter's cloud TLS workaround
 disabled hostname checking, so strict-TLS cloud success is not established.
 See [TLS troubleshooting](docs/setup.md#cloud-region-and-auth-url); do not
 treat a CA file or disabled verification as proof of server identity.
+
+### Vimar VIEW Door
+
+These are Home Assistant results, not tests of the K40955 above. Match both
+the monitor firmware and the integration before comparing features.
+
+| Device and firmware | Project | Reported result |
+| --- | --- | --- |
+| K40960, firmware not reported | [vimar-viewdoor-ha](https://github.com/skibuddy67/vimar-viewdoor-ha/blob/cbad0ef8d2430f6b2e85451d37f04214535fda81/README.md#compatibility) | Live video. The owner needed [HTTPS for local CGI](https://github.com/skibuddy67/vimar-viewdoor-ha/issues/1). |
+| K42955 / IDS9457AW, `V100.R001.A333.00.G0078.B002` | [vimar-viewdoor-ha](https://github.com/skibuddy67/vimar-viewdoor-ha/issues/2) | The owner confirmed live video in Home Assistant. |
+| K42955 / IDS9457AW, `V100.R001.A344.00.G0078.B003` | [vimar-viewdoor](https://github.com/zepedropaixao/vimar-viewdoor/blob/c4c7822944a46578e0d905ccd9f8aaa71282e40e/README.md#tested-hardware) | Local H.264 reception and snapshots from the camera entity. Dashboard playback was not verified. |
+| K42955, `V401R001B030` | [ha-vimar-viewdoor](https://github.com/italo1983/ha-vimar-viewdoor/blob/a82b87ff03813faccbf7e2e853a1656231b33b25/README.md) | HLS playback on both camera entities. The author also tested both physical inputs concurrently. |
+
+Both `vimar-viewdoor` and `ha-vimar-viewdoor` pin `quii-helper==0.2.0`.
+These reports do not establish that the unmodified library can obtain
+credentials locally, receive audio or start two-way talk on these devices.
+The K40960 integration's [ring automation](https://github.com/skibuddy67/vimar-viewdoor-ha/blob/cbad0ef8d2430f6b2e85451d37f04214535fda81/docs/ring.md)
+polls the vendor cloud. It is not a local event subscription.
+
+### VIDOS M11W-X
+
+[ha-qvcloud](https://github.com/bartekc7/ha-qvcloud/blob/32dbffe3858e9911be6b9d3f44af3ec4b0510301/README.md)
+uses QUII Helper to publish a local RTSP stream for Home Assistant. The author
+[confirmed incoming G.711 audio](https://github.com/bartekc7/ha-qvcloud/blob/32dbffe3858e9911be6b9d3f44af3ec4b0510301/README.md#audio)
+on one monitor. The [reviewed manifest](https://github.com/bartekc7/ha-qvcloud/blob/32dbffe3858e9911be6b9d3f44af3ec4b0510301/custom_components/qvcloud/manifest.json)
+pins `quii-helper==0.9.0`. This does not verify talk-back, cloud bootstrap
+with the stock CLI or other VIDOS models.
 
 ### Intelbras Allo wT7: Community Reports
 
@@ -488,6 +518,8 @@ evidence. Playback with the camera's WAN blocked remains unverified.
 | Tantos shared-preview talk on physical Pi, 2026-10-29 | PR #19 `679ef71`: file-backed speech source and reply recorder; owner confirmed intelligibility both ways on panel 2. No incoming talk-queue drops; video continued after talk stop, then workers/sockets closed. | A physical PC microphone/headphones backend, overlapping-speech quality, echo cancellation, long-run soak, or Vimar talk. |
 | Tantos application PCM on Raspberry Pi ARM64, 2026-12-29 | [Panel 2, high, video-only RTSP](#tantos-pcm-during-video-only-rtsp): the owner heard clear speech without interruptions. The same preview kept serving video. | Absence of incoming audio frames, other codecs, live microphone latency, wT7 or Vimar playback. |
 | Vimar K40955 community report, 2026-10-25 | The owner confirmed `lan_rtsp` video in [issue #5](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080), after troubleshooting cloud bootstrap. | Independent maintainer testing, strict cloud TLS validation, JPEG/MP4, door control, call history, two-way audio, or other firmware. |
+| Vimar K40960 and K42955 community integrations | [Firmware-specific video reports](#vimar-view-door) from three Home Assistant projects. | Stock CLI setup, two-way audio or a LAN ring subscription. |
+| VIDOS M11W-X community integration | [ha-qvcloud](#vidos-m11w-x) received RTSP video and audio on one unit. | Talk-back or other VIDOS models. |
 | Intelbras Allo wT7 `IDS9478AW` community integration, reviewed 2026-11-02 | [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7) uses quii-helper for LAN snapshots/RTSP, with additional audio/geometry workarounds. | The current unmodified package, high-level talk/door APIs, a generic local ring subscription, or all wT7 variants. |
 | Physical Intelbras Allo wT7, community test, 2026-12-29 | [Integration 0.7.3 with PR #35 and quii-helper 1.1.0](#wt7-live-view-and-snapshots): idle and concurrent JPEGs, uninterrupted HLS and restart after idle release. | A specific hardware revision, unmodified integration releases, audio, talk-back, ringing or door control. |
 | Intelbras Allo wT7 `IDS94B1W` community check, 2026-11-02 | [Owner confirmation](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434): `main` `1d6d81d`, nested archive selectors, explicit pipelined download, 53,755-byte JPEG decoded at 1280x720. | Independent hardware validation of the released artifact, default-protocol JPEG, archived video on Intelbras, high-level talk/door APIs, or other firmware. |
