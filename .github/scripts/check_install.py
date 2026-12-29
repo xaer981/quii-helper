@@ -92,6 +92,7 @@ def check_install(directory: Path, *, soak_seconds: float = 0) -> None:
             )
             for command in (
                 ["doctor"],
+                ["probe"],
                 ["rtsp"],
                 ["bootstrap"],
                 ["archive"],

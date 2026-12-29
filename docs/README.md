@@ -19,6 +19,7 @@ Already have the JSON? [Watch locally](setup.md#later-runs-load-and-view-locally
 | Configure an existing application | [Environment settings](setup.md#environment-settings) and [library configuration](api.md#library-configuration). |
 | Build or upgrade an integration | [Core API](stability.md#what-applications-can-rely-on), [experimental interfaces](stability.md#experimental-interfaces) and [upgrade checklist](stability.md#upgrade-checklist). |
 | Check LAN settings without connecting | [Offline `doctor` command](setup.md#offline-lan-check). |
+| Measure video and audio from the camera | [LAN `probe` command](setup.md#lan-stream-probe): resolution, full-window and stream FPS, audio format and gaps, with optional redacted JSON. |
 | Capture an image or video | [Standalone capture](api.md#capture-methods), [JPEG from RTSP](api.md#snapshots-during-rtsp) or [MP4 from RTSP with optional history](api.md#recording-during-rtsp). |
 | Get a key for LAN media | [Cloud setup and bootstrap](setup.md#first-run-fetch-and-save). Skip this step if you already have a saved key/auth pair. |
 | Watch a live stream in VLC | [LAN settings and saved-file example](setup.md#later-runs-load-and-view-locally) or [Python RTSP API](api.md#rtsp-streaming). |

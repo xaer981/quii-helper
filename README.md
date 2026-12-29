@@ -59,6 +59,7 @@ without requesting a new key. For cloud or capture settings, see the
 | --- | --- |
 | First time, no key yet | [Get a key through cloud](https://github.com/xaer981/quii-helper#get-your-first-key). You need your app account, device ID and app-specific settings. |
 | Already have a saved key/auth pair | [Start a local stream](https://github.com/xaer981/quii-helper#3--start-a-local-stream). No cloud login or APK assets. |
+| Check resolution, FPS or missing audio | [Measure a short LAN preview](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe) with `quii-helper probe`. No recording or player needed. |
 | Take a snapshot or record a clip | [Live capture in Python](https://github.com/xaer981/quii-helper#live-capture-in-python). Reuse an active preview or capture once. |
 | Browse or download saved files | [Archive CLI](https://github.com/xaer981/quii-helper/blob/main/docs/archive-cli.md). Listing needs local CGI auth; downloads also need the stream key. |
 | Read incoming-call history | [Cloud history setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-call-history). No camera IP or stream key is needed. |
@@ -166,6 +167,16 @@ quii-helper rtsp --credentials data/stream_credentials.json
 use an [SSH tunnel](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#watch-from-another-computer).
 Add `--reconnect` to opt into
 [recovery on the same RTSP URL](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#optional-lan-rtsp-recovery).
+
+**Not sure what the camera sends?** Stop other previews first. Unlike
+`doctor`, [`probe`](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe)
+opens one LAN preview for 10 seconds, then closes it. Compare **measured FPS**
+over the full window with **stream FPS** between the first and last video
+frames. Add `--json` for a redacted report. Never share the credentials file.
+
+```shell
+quii-helper probe --credentials data/stream_credentials.json
+```
 
 <details>
 <summary><strong>Use the Python API instead</strong></summary>

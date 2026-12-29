@@ -175,7 +175,7 @@ def test_saved_credentials_are_only_read_when_requested(capsys):
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("command", ["doctor", "rtsp"])
+@pytest.mark.parametrize("command", ["doctor", "probe", "rtsp"])
 def test_saved_device_mismatch_stops_before_preview(
     command, monkeypatch, capsys
 ):
