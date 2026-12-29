@@ -117,7 +117,11 @@ quii-helper installation supports all those functions on the device:
   anamorphic image geometry externally. The library now handles
   [zero channels for 8000 Hz G.711](docs/audio.md#incoming-channel-count)
   directly. This narrower rule has synthetic coverage, not a physical wT7
-  test without the bridge patch. Image correction remains external.
+  test without the bridge patch. The bridge forces 1920x1080 JPEGs.
+  The library's optional [square-pixel correction](docs/api.md#jpeg-proportions)
+  uses the H.264 aspect ratio instead. Synthetic 960x1080 frames with SAR 2:1
+  produced 1920x1080 JPEGs; this is not yet a physical wT7 test. Do not
+  combine the two corrections.
 - Door control and archive-polling ring detection use the integration's own
   CGI client. Its talk-back uses a separate implementation built on low-level
   helpers, not `Camera.talk()` / `session.start_talk()`.
@@ -163,8 +167,8 @@ once video started, despite different startup delays.
 | `high` (1) | 1888x1080 | 118 | 4.129 / 9.968 s | 11.80 | 20.04 |
 | `low` (2) | 640x480 | 135 | 3.268 / 9.967 s | 13.50 | 20.00 |
 
-The original reports predate the `stream_fps` field. The last column was
-calculated offline from their frame counts and reported arrival times.
+Stream FPS was calculated offline from the frame counts
+and reported arrival times, before the `stream_fps` field was available.
 Both profiles delivered G.711 A-law at 8000 Hz with one raw and one effective
 channel (145 audio frames on `high`, 168 on `low`). Neither track had a gap
 of one second or more after its first frame. This measures frame reception,
@@ -173,6 +177,30 @@ not playback, audible sound or sustained performance.
 One separate cloud bootstrap required a temporary TLS verification exception.
 Both probes reused the same credentials without cloud access. Each closed
 its TCP connection, and the temporary credentials were removed after the test.
+
+#### JPEG Proportions On Both Panels
+
+In a separate check on 2026-12-29, the Pi ran one 10-second LAN probe per
+panel and profile. For each probe, the JPEG renderer decoded the same H.264
+keyframe twice, first with the default settings and then with
+[`square_pixels=True`](docs/api.md#jpeg-proportions).
+
+| Panel | Profile | Video frames | H.264 size | Default JPEG | Square-pixel JPEG |
+| --- | --- | ---: | --- | --- | --- |
+| 1 | `high` | 130 | 960x576 | 960x576 | 960x576 |
+| 1 | `low` | 160 | 640x480 | 640x480 | 640x480 |
+| 2 | `high` | 117 | 1888x1080 | 1888x1080 | 1888x1080 |
+| 2 | `low` | 138 | 640x480 | 640x480 | 640x480 |
+
+None of the four streams signaled a pixel aspect ratio in the H.264 SPS
+(`aspect_ratio_info_present_flag=0`). Both the probe and `ffprobe` reported
+SAR and DAR as unknown. All eight JPEGs decoded successfully, and each
+pair was byte-for-byte identical. This confirms that missing metadata
+does not trigger resizing, not that the pixels are square.
+
+On the same Pi, a synthetic 960x1080 frame with SAR 2:1 became 1920x1080
+with SAR 1:1, preserving DAR 16:9. A 640x480 frame with SAR 1:1 was
+unchanged. Resizing on a physical wT7 remains unverified.
 
 ### Tantos Snapshots During RTSP
 

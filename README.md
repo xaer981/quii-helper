@@ -59,7 +59,7 @@ without requesting a new key. For cloud or capture settings, see the
 | --- | --- |
 | First time, no key yet | [Get a key through cloud](https://github.com/xaer981/quii-helper#get-your-first-key). You need your app account, device ID and app-specific settings. |
 | Already have a saved key/auth pair | [Start a local stream](https://github.com/xaer981/quii-helper#3--start-a-local-stream). No cloud login or APK assets. |
-| Check resolution, FPS or missing audio | [Measure a short LAN preview](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe) with `quii-helper probe`. No recording or player needed. |
+| Check resolution, aspect ratio, FPS or missing audio | [Measure a short LAN preview](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe) with `quii-helper probe`. No recording or player needed. |
 | Take a snapshot or record a clip | [Live capture in Python](https://github.com/xaer981/quii-helper#live-capture-in-python). Reuse an active preview or capture once. |
 | Browse or download saved files | [Archive CLI](https://github.com/xaer981/quii-helper/blob/main/docs/archive-cli.md). Listing needs local CGI auth; downloads also need the stream key. |
 | Read incoming-call history | [Cloud history setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-call-history). No camera IP or stream key is needed. |
@@ -220,6 +220,10 @@ opening a second camera connection. For a one-off capture, use `camera` instead.
 | JPEG file | `session.snapshot()` | `camera.snapshot()` |
 | JPEG bytes | `session.snapshot_bytes()` | `camera.snapshot_bytes()` |
 | MP4 file | `session.save_video(15)` | `camera.save_video(15)` |
+
+**JPEG looks squeezed?** If the H.264 stream declares non-square pixels,
+try [`square_pixels=True`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#jpeg-proportions)
+on either snapshot method. It affects just that JPEG, not RTSP or MP4.
 
 **Want the seconds before an event?** Start the preview with `buffer_seconds=10`.
 Once it has been running, call `session.save_video(15, prebuffer_seconds=10)`

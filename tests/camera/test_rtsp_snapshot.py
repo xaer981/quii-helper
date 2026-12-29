@@ -169,7 +169,8 @@ def test_snapshot_shares_deadline_and_does_not_block_publisher(
     waiting, rendering, finish = (threading.Event() for _ in range(3))
     when_snapshot_requested(stream, waiting.set, monkeypatch)
 
-    def encode(frame, *, timeout):
+    def encode(frame, *, timeout, square_pixels):
+        assert square_pixels is False
         assert timeout == 2.0
         rendering.set()
         assert finish.wait(3)
@@ -250,15 +251,50 @@ def test_standalone_cloud_jpeg_uses_one_preview_and_closes_before_render(
                 }
             )
 
-    def encode(frame, *, timeout):
+    def encode(frame, *, timeout, square_pixels):
+        assert square_pixels is True
         connector.connect.return_value.__exit__.assert_called_once()
         assert frame == ANNEXB and timeout == 7
         return JPEG
 
     monkeypatch.setattr(live.PreviewPacketProcessor, "process_packet", process)
     monkeypatch.setattr(live, "render_h264_jpeg", encode)
-    assert camera.snapshot_bytes(timeout_seconds=7) == JPEG
+    assert camera.snapshot_bytes(timeout_seconds=7, square_pixels=True) == JPEG
     connector.connect.assert_called_once_with()
     preview.start_live_preview.assert_called_once_with()
     assert packets.call_args.kwargs["duration"] == 7
     assert not list(tmp_path.iterdir())
+
+
+def test_square_pixels_requires_bool_before_opening_or_waiting(
+    stream, tmp_path
+):
+    camera = camera_for(1, tmp_path)
+    camera.connector = Mock()
+    for source in (camera, stream):
+        for method in (source.snapshot, source.snapshot_bytes):
+            for value in ("false", 1, None):
+                with pytest.raises(ValueError, match="square_pixels"):
+                    method(square_pixels=value)
+    with pytest.raises(ValueError, match="suffix"):
+        camera.snapshot(output_path="bad.mp4", square_pixels=True)
+    camera.connector.connect.assert_not_called()
+    assert stream.ready and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        ANNEXB,
+        START
+        + bytes.fromhex("6742c01eda0280f6c044000003000400000300a03c58ba80"),
+    ],
+)
+def test_unknown_or_square_sar_does_not_insert_scale(monkeypatch, frame):
+    run = Mock(return_value=SimpleNamespace(stdout=JPEG))
+    monkeypatch.setattr(ffmpeg.subprocess, "run", run)
+    assert (
+        ffmpeg.render_h264_jpeg(frame, timeout=1, square_pixels=True) == JPEG
+    )
+    run.assert_called_once()
+    assert "-vf" not in run.call_args.args[0]

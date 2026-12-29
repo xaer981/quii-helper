@@ -357,6 +357,10 @@ def test_rtsp_close_during_lan_setup_prevents_play(tmp_path, monkeypatch):
 
 @pytest.fixture
 def encoded_frame():
+    return _encode_color_frame("64x48")
+
+
+def _encode_color_frame(size, sar="1/1"):
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         pytest.skip("FFmpeg/ffprobe required for real rendering regression")
     return subprocess.run(
@@ -367,7 +371,7 @@ def encoded_frame():
             "-f",
             "lavfi",
             "-i",
-            "color=c=green:size=64x48:rate=20",
+            f"color=c=green:size={size}:rate=20,setsar={sar}",
             "-frames:v",
             "1",
             "-c:v",
@@ -396,6 +400,81 @@ def when_snapshot_requested(stream, callback, monkeypatch):
             yield pending
 
     monkeypatch.setattr(stream.server, "snapshot_request", request)
+
+
+def _jpeg_size(jpeg):
+    return subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name,width,height,sample_aspect_ratio,display_aspect_ratio",
+            "-of",
+            "csv=p=0",
+            "pipe:0",
+        ],
+        input=jpeg,
+        check=True,
+        capture_output=True,
+        timeout=10,
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("file", [False, True])
+def test_standalone_square_pixels_from_one_preview(tmp_path, file):
+    frame = _encode_color_frame("960x1080", "2/1")
+    packet = media(_cpacket(frame, height=1080))
+    with local_camera([packet]) as (port, closed):
+        camera = camera_for(port, tmp_path)
+        if file:
+            path = camera.snapshot(
+                square_pixels=True, output_path=tmp_path / "door"
+            )
+            assert path == tmp_path / "door.jpg"
+            jpeg = path.read_bytes()
+        else:
+            jpeg = camera.snapshot_bytes(square_pixels=True)
+        assert closed.wait(2)
+    assert _jpeg_size(jpeg) == b"mjpeg,1920,1080,1:1,16:9"
+    assert list(tmp_path.iterdir()) == (
+        [tmp_path / "door.jpg"] if file else []
+    )
+
+
+def test_session_square_pixels_is_per_snapshot_not_per_preview(
+    tmp_path, monkeypatch
+):
+    frame = _encode_color_frame("960x1080", "2/1")
+    packet = media(_cpacket(frame, height=1080))
+    with local_camera([packet]) as (port, closed):
+        camera = camera_for(port, tmp_path)
+        connect = Mock(wraps=camera.connector.create_lan_session)
+        monkeypatch.setattr(camera.connector, "create_lan_session", connect)
+        with camera.serve_rtsp(port=0) as session:
+            session.wait_ready(timeout_seconds=2)
+            when_snapshot_requested(
+                session, lambda: session.server.publish(frame), monkeypatch
+            )
+            path = session.snapshot(square_pixels=True)
+            corrected = session.snapshot_bytes(square_pixels=True)
+            original = session.snapshot_bytes()
+            assert session.ready and not closed.is_set()
+            connect.assert_called_once_with()
+        assert closed.wait(2)
+    assert _jpeg_size(path.read_bytes()) == b"mjpeg,1920,1080,1:1,16:9"
+    assert _jpeg_size(corrected) == b"mjpeg,1920,1080,1:1,16:9"
+    assert _jpeg_size(original).startswith(b"mjpeg,960,1080,")
+
+
+def test_square_pixels_preserves_real_four_by_three(tmp_path):
+    frame = _encode_color_frame("640x480")
+    with local_camera([media(_cpacket(frame, width=640, height=480))]) as (
+        port,
+        _,
+    ):
+        jpeg = camera_for(port, tmp_path).snapshot_bytes(square_pixels=True)
+    assert _jpeg_size(jpeg) == b"mjpeg,640,480,1:1,4:3"
 
 
 @pytest.mark.parametrize("audio", [False, True])

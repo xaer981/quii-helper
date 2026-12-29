@@ -345,7 +345,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="LAN: measure live video, audio and gaps",
         description=(
             "Open one LAN preview with existing credentials. Measure frame "
-            "arrivals without saving media, opening RTSP or contacting the cloud."
+            "arrivals and inspect H.264 aspect ratios without saving media, "
+            "opening RTSP or contacting the cloud."
         ),
     )
     probe.add_argument(

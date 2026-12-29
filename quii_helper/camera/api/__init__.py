@@ -190,13 +190,20 @@ from quii_helper.camera.metadata import (
     CameraDeviceInfo,
     camera_device_info_from_credentials,
 )
+from quii_helper.camera.outputs.paths import (
+    session_output_path,
+    write_snapshot,
+)
 from quii_helper.camera.outputs.results import (
     CameraCaptureError,
     CameraCaptureResult,
 )
 from quii_helper.camera.runtime.capture import capture_preview_summary
 from quii_helper.camera.runtime.lan_capture import capture_lan_summary
-from quii_helper.camera.runtime.live import capture_jpeg
+from quii_helper.camera.runtime.live import (
+    capture_jpeg,
+    validate_square_pixels,
+)
 from quii_helper.camera.settings.init_state import camera_config_kwargs
 from quii_helper.camera.settings.options import (
     resolve_camera_config,
@@ -3623,6 +3630,7 @@ class Camera:
         *,
         timeout_seconds: float = 5.0,
         output_path: str | Path | None = None,
+        square_pixels: bool = False,
     ) -> Path:
         """Capture one JPEG snapshot.
 
@@ -3634,14 +3642,24 @@ class Camera:
             timeout_seconds: Maximum time to wait for a decodable frame.
             output_path: Optional `.jpg` output path. When omitted, a
                 timestamped file is created under `data_dir`.
+            square_pixels: Correct an explicit H.264 pixel aspect ratio.
+                Uses the in-memory snapshot path and its rendering timeout.
 
         Returns:
             Path to the written JPEG file.
 
         Raises:
             CameraCaptureError: If no snapshot could be produced.
-            ValueError: If a supplied suffix is not `.jpg`.
+            ValueError: Invalid output path, timeout or square_pixels flag.
+            OSError: The JPEG could not be written.
         """
+        validate_square_pixels(square_pixels)
+        if square_pixels:
+            target = session_output_path(output_path, ".jpg")
+            jpeg = self.snapshot_bytes(
+                timeout_seconds=timeout_seconds, square_pixels=True
+            )
+            return write_snapshot(jpeg, target, self.data_dir)
         result = self.capture(
             duration_seconds=timeout_seconds,
             output_path=validate_output_path(output_path, ".jpg"),
@@ -3651,7 +3669,9 @@ class Camera:
         )
         return result.require_snapshot()
 
-    def snapshot_bytes(self, *, timeout_seconds: float = 5.0) -> bytes:
+    def snapshot_bytes(
+        self, *, timeout_seconds: float = 5.0, square_pixels: bool = False
+    ) -> bytes:
         """Return a JPEG in memory from a new preview, without starting RTSP.
 
         LAN never falls back to cloud. If already streaming, use the session's
@@ -3660,6 +3680,8 @@ class Camera:
         Args:
             timeout_seconds: Positive keyframe wait after setup. FFmpeg has
                 a separate timeout of the same length.
+            square_pixels: Correct an explicit H.264 pixel aspect ratio.
+                Preserve the frame size if the ratio is unknown.
 
         Returns:
             JPEG bytes without writing media or packet diagnostics.
@@ -3675,6 +3697,7 @@ class Camera:
             self.data_dir,
             self.emit,
             timeout_seconds,
+            square_pixels=square_pixels,
         )
 
     def save_video(
