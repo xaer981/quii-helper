@@ -488,6 +488,21 @@ def test_all_runnable_examples_are_listed_in_api_guide() -> None:
     assert documented == runnable
 
 
+@pytest.mark.parametrize("name", ["snapshot", "save_video", "serve_rtsp"])
+def test_lan_examples_identify_environment_credentials(name: str) -> None:
+    guide = (ROOT / "docs/api.md").read_text(encoding="utf-8")
+    row = next(
+        line
+        for line in guide.splitlines()
+        if line.startswith(f"| `python -m examples.{name}` |")
+    )
+    source = (ROOT / "examples" / f"{name}.py").read_text(encoding="utf-8")
+    doc = ast.get_docstring(ast.parse(source))
+    assert doc
+    for field in ("STREAM_KEY", "AUTH_CODE"):
+        assert field in row and field in doc
+
+
 @pytest.mark.parametrize(
     "document", ["README.md", "docs/api.md", "docs/setup.md"]
 )

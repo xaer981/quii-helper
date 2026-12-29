@@ -63,6 +63,11 @@ with camera.listen_audio() as audio:
 `TimeoutError` means no complete audio arrived within the deadline. The
 connection and partial frame remain available for another read. Successful
 video does not guarantee audio; a silent/unsupported device may time out.
+If audio starts and then drops out, stop the preview and run
+[`quii-helper probe`](setup.md#lan-stream-probe). Check `audio.format_changed`
+as well as `audio.status`: two supported codecs can still be incompatible
+within one stream.
+
 Invalid audio metadata, EOF and connection errors raise `QuiiConnectionError`
 and close the stream. Invalid timeouts raise `ValueError` before reading.
 Use one reader per handle; another thread may call `close()` to cancel I/O.

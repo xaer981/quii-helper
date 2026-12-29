@@ -1,10 +1,15 @@
 from types import SimpleNamespace
 
+import pytest
+
 from quii_helper.media.cpacket import (
     cpacket_frame_len,
     find_next_cpacket,
     parse_cpacket_header,
     starts_cpacket,
+)
+from quii_helper.media.cpacket.header import (
+    parse_cpacket_header as inspect_cpacket_header,
 )
 from quii_helper.media.frames.assembler import (
     assemble_h264_stream_from_messages,
@@ -40,6 +45,18 @@ def _cpacket(
     header[16:18] = width.to_bytes(2, "little")
     header[18:20] = height.to_bytes(2, "little")
     return bytes(header) + bitstream
+
+
+@pytest.mark.parametrize("first,second", [(3, 4), (4, 3), (3, 3), (4, 4)])
+def test_assembly_and_diagnostics_keep_the_first_annexb_unit(first, second):
+    sps = b"\x00" * (first - 1) + b"\x01\x67sps"
+    pps = b"\x00" * (second - 1) + b"\x01\x68pps"
+    packet = _cpacket(b"prefix" + sps + pps + b"\x00\x00\x01\x65idr")
+    frame = parse_quii_media_frame(packet)
+    assert frame["nal_offset"] == len(b"prefix")
+    analysis = inspect_cpacket_header(packet)["media_analysis"]
+    assert analysis["has_sps"] and analysis["has_pps"] and analysis["has_idr"]
+    assert analysis["nal_units"][0]["start_code_len"] == first
 
 
 class MediaParsingTests:

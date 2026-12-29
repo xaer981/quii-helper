@@ -2,6 +2,7 @@ from typing import Any
 
 from quii_helper.media.cpacket import parse_cpacket_header
 from quii_helper.media.cpacket.constants import CPACKET_HEADER_LEN
+from quii_helper.media.h264.core.annexb import first_start_code_offset
 
 
 def parse_quii_media_frame_at(
@@ -13,12 +14,8 @@ def parse_quii_media_frame_at(
 
     total_len = int(header["total_len"])
     bitstream = payload[offset + CPACKET_HEADER_LEN : offset + total_len]
-    nal_offset = bitstream.find(b"\x00\x00\x00\x01")
-    if nal_offset < 0:
-        nal_offset = bitstream.find(b"\x00\x00\x01")
-
     return {
         **header,
         "bitstream": bitstream,
-        "nal_offset": nal_offset,
+        "nal_offset": first_start_code_offset(bitstream),
     }

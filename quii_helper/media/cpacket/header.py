@@ -7,6 +7,7 @@ from quii_helper.media.cpacket.constants import (
     CPACKET_START_TYPE_MAX,
     CPACKET_START_TYPE_MIN,
 )
+from quii_helper.media.h264.core.annexb import first_start_code_offset
 from quii_helper.media.h264.merge.probe_analysis import analyze_annexb_h264
 
 
@@ -146,14 +147,5 @@ def _analyze_cpacket_media_payload(
 ) -> dict[str, Any]:
     if not is_h264 or not payload:
         return {}
-    start4 = payload.find(b"\x00\x00\x00\x01")
-    start3 = payload.find(b"\x00\x00\x01")
-    if start4 >= 0:
-        return analyze_annexb_h264(payload[start4:])
-    if start3 >= 0:
-        return analyze_annexb_h264(
-            payload[start3 - 1 :]
-            if start3 > 0 and payload[start3 - 1] == 0
-            else payload[start3:]
-        )
-    return {}
+    offset = first_start_code_offset(payload)
+    return analyze_annexb_h264(payload[offset:]) if offset >= 0 else {}

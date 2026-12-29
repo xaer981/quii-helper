@@ -50,6 +50,14 @@ class WrappedPayloadProbeStateTests:
             leading_annexb_payload(leading, start4=2, start3=3)
         )
 
+    def test_leading_annexb_payload_keeps_earlier_three_byte_sps(self):
+        stream = b"\x00\x00\x01gsps\x00\x00\x00\x01hpps"
+        context = payload_embedded_probe_context(
+            b"prefix" + stream + CONTAINER_PROBE_MARKER,
+            marker=CONTAINER_PROBE_MARKER,
+        )
+        assert context["leading_annexb_payload"] == stream
+
     def test_leading_annexb_payload_restores_preceding_zero_for_3byte_code(
         self,
     ) -> None:

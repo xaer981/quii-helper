@@ -10,6 +10,14 @@ NAL_TYPE_NAMES = {
 }
 
 
+def first_start_code_offset(buf: bytes) -> int:
+    """Find the earliest Annex B prefix, including its optional leading zero."""
+    offset = buf.find(b"\x00\x00\x01")
+    if offset > 0 and buf[offset - 1] == 0:
+        return offset - 1
+    return offset
+
+
 def find_start_codes(buf: bytes) -> list[tuple[int, int]]:
     starts: list[tuple[int, int]] = []
     i = 0

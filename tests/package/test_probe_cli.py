@@ -135,6 +135,7 @@ def test_single_preview_redacted_json_with_compound_and_split_packets(
             "sample_rate": 8000,
             "raw_channels": 0,
             "effective_channels": 1,
+            "format_changed": False,
             "first_frame_seconds": 0.0,
             "last_frame_seconds": 2.0,
             "gaps": 2,
@@ -174,6 +175,44 @@ def test_audio_outcome_does_not_hide_video(
     if not packet:
         assert audio["frames"] == audio["gaps"] == 0
         assert audio["max_gap_seconds"] is None
+        assert audio["format_changed"] is False
+
+
+@pytest.mark.parametrize(
+    "later,changed,status",
+    [
+        (audio_cpacket(), False, "supported"),
+        (audio_cpacket(codec=5), True, "supported"),
+        (audio_cpacket(codec=5) + audio_cpacket(), True, "supported"),
+        (audio_cpacket(sample_rate=16000), True, "mixed"),
+        (audio_cpacket(channels=2), True, "mixed"),
+        (audio_cpacket(ms=1000) + audio_cpacket(), False, "mixed"),
+        (audio_cpacket(ms=1000) + audio_cpacket(codec=5), True, "mixed"),
+    ],
+    ids=[
+        "normalized-mono",
+        "codec",
+        "codec-reverted",
+        "sample-rate",
+        "channels",
+        "invalid-between-equal",
+        "invalid-between-different",
+    ],
+)
+def test_probe_tracks_changes_between_valid_audio_formats(
+    monkeypatch, capsys, later, changed, status
+):
+    packets = [media(VIDEO + audio_cpacket(channels=0)), media(later)]
+    camera(monkeypatch, *packets)
+    assert cli.main(["probe", "--json"]) == 0
+    audio = json.loads(capsys.readouterr().out)["audio"]
+    assert audio["status"] == status
+    assert audio["format_changed"] is changed
+
+    camera(monkeypatch, *packets)
+    assert cli.main(["probe"]) == 0
+    output = capsys.readouterr().out
+    assert ("Audio format changed" in output) is changed
 
 
 @pytest.mark.parametrize("as_json", [True, False])

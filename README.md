@@ -172,7 +172,8 @@ Add `--reconnect` to opt into
 `doctor`, [`probe`](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe)
 opens one LAN preview for 10 seconds, then closes it. Compare **measured FPS**
 over the full window with **stream FPS** between the first and last video
-frames. Add `--json` for a redacted report. Never share the credentials file.
+frames. If sound cuts out, check for an **Audio format changed** warning.
+Add `--json` for a redacted report. Never share the credentials file.
 
 ```shell
 quii-helper probe --credentials data/stream_credentials.json
