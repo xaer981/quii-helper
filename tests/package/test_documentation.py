@@ -382,6 +382,11 @@ def test_documented_cli_bootstrap_then_lan_without_cloud(
         for line in text.splitlines()
         if line.startswith("quii-helper rtsp --credentials ")
     )
+    probes = [
+        shlex.split(line)[1:]
+        for line in text.splitlines()
+        if line.startswith("quii-helper probe --credentials ")
+    ]
     saved = CameraStreamCredentials(
         "synthetic-device", "K" * 32, "synthetic-auth"
     )
@@ -393,6 +398,7 @@ def test_documented_cli_bootstrap_then_lan_without_cloud(
             return_value=saved,
         ) as fetch,
         patch.object(cli, "_serve_lan_rtsp", return_value=0) as serve,
+        patch.object(cli, "run_probe", autospec=True, return_value=0) as probe,
     ):
         assert cli.main(shlex.split(bootstrap)[1:]) == 0
         fetch.assert_called_once()
@@ -408,6 +414,9 @@ def test_documented_cli_bootstrap_then_lan_without_cloud(
             if "CAMERA_DEVICE_HOST=" in block
         )
         config_file.write_text(lan_block, encoding="utf-8")
+        for args in probes:
+            assert cli.main(args) == 0
+        serve.assert_not_called()
         assert cli.main(shlex.split(rtsp)[1:]) == 0
         fetch.assert_called_once()
     serve.assert_called_once()
@@ -418,6 +427,10 @@ def test_documented_cli_bootstrap_then_lan_without_cloud(
     assert config.auth_code == saved.auth_code
     assert config.channel == 1 and config.stream == 2
     assert not config.cloud_account and not config.cloud_password
+    expected = [call(config, 10, json_output=False)]
+    if document == "docs/setup.md":
+        expected.append(call(config, 15, json_output=True))
+    assert probe.call_args_list == expected
 
 
 @pytest.mark.parametrize("document", ["README.md", "docs/setup.md"])

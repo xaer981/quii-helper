@@ -261,6 +261,7 @@ def _registered_options(command):
     [
         ("bootstrap", "--output --overwrite"),
         ("doctor", "--credentials"),
+        ("probe", "--credentials --seconds --json"),
         ("rtsp", "--credentials --port --reconnect"),
         ("archive list", ARCHIVE_OPTIONS + " --json"),
         (

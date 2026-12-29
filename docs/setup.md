@@ -21,6 +21,7 @@ to inspect.
 
 - [Install from PyPI](#using-an-installed-package) or [use a checkout](#using-a-checkout).
 - [Check LAN settings offline](#offline-lan-check).
+- [Measure a short LAN preview](#lan-stream-probe).
 - [Watch LAN RTSP from the command line](#lan-rtsp-from-the-command-line).
 - [Choose the inputs for your operation](#what-your-operation-needs).
 - [Get a stream key and reuse it locally](#stream-key-bootstrap-and-local-reuse).
@@ -87,10 +88,10 @@ quii-helper doctor
 ```
 
 It reads the current directory's `.env` and process environment using the
-same [per-name precedence](#environment-settings) as `load_config()`. Both `doctor` and
-`rtsp` parse the full configuration, including `.env` settings that LAN RTSP
-doesn't use. Leave unused cloud settings blank rather than putting placeholders
-in numeric or boolean fields. Neither command needs cloud credentials.
+same [per-name precedence](#environment-settings) as `load_config()`. The
+`doctor`, `probe` and `rtsp` commands parse the full configuration, including
+unused `.env` settings. Leave unused cloud settings blank rather than putting
+placeholders in numeric or boolean fields. None needs cloud credentials.
 
 Use `STREAM_KEY` and `AUTH_CODE` from those settings, or explicitly select a
 saved key/auth JSON file:
@@ -100,7 +101,7 @@ quii-helper doctor --credentials data/stream_credentials.json
 ```
 
 An explicit JSON file overrides the configured key/auth pair. For `doctor`,
-`rtsp` and both archive commands, a configured `DEVICE_ID` must match the
+`probe`, `rtsp` and both archive commands, a configured `DEVICE_ID` must match the
 file. Otherwise the file supplies the ID. A missing, invalid or mismatched
 file stops the command before network access; there is no fallback.
 `doctor` requires LAN mode and an explicit numeric IP, but cannot verify
@@ -122,6 +123,79 @@ presence of `miniaudio` are informational; neither is required for LAN RTSP.
 The command does not execute FFmpeg, open audio devices, create files, or
 contact the camera/cloud. It cannot confirm reachability or credential
 acceptance by the device.
+
+## LAN Stream Probe
+
+Use `probe` when `doctor` passes but you need to know what the camera actually
+sends. **This opens one live LAN preview**, not an offline check. Stop other
+viewers first and avoid active calls: a preview can occupy the panel.
+Use the [same LAN settings](#later-runs-load-and-view-locally) as for RTSP.
+
+```shell
+quii-helper probe --credentials data/stream_credentials.json
+```
+
+By default the command observes 10 seconds after sending play. Change this
+with `--seconds N` (1 to 60 whole seconds). Connection and setup time is extra,
+with an 8-second timeout per startup I/O operation. Omit `--credentials` if
+`STREAM_KEY` and `AUTH_CODE` are already configured. There is no retry,
+cloud login, key renewal, RTSP listener, FFmpeg, microphone, talk or door
+command. No media files are created. Ctrl+C closes the connection.
+
+**Why two FPS values?** Both measure complete video frames arriving at the
+client, not the nominal rate in the header. For example, a camera can take
+four seconds to start and then deliver 20 FPS. In a ten-second probe that
+gives about 12 measured FPS but 20 stream FPS.
+
+| Output | JSON field | How to read it |
+| --- | --- | --- |
+| Measured FPS | `video.measured_fps` | Frames divided by the full window in seconds. Includes the wait for the first frame and any stall at the end. |
+| Stream FPS | `video.stream_fps` | Frame intervals (`frames - 1`) divided by seconds between the first and last frames. Includes pauses between them. Use this to compare running streams. |
+
+Stream FPS is `N/A` (`null` in JSON) if fewer than two frames arrive or
+all arrive at the same instant. Rates use unrounded arrival times. For
+short or bursty samples, try a longer window and check the gap counts.
+See the [Tantos comparison](../COMPATIBILITY.md#tantos-lan-stream-probe).
+
+**Other measurements:**
+
+- **Video:** the last reported codec and last nonzero frame dimensions.
+  Receiving frames does not prove that a player can decode them.
+- **Audio:** `not_observed` means no complete audio frames arrived during this
+  window, not that the camera lacks a microphone. `supported` means the frames
+  match the [G.711 playback profile](audio.md#incoming-channel-count), not
+  that sound was audible. `unsupported` means another format arrived;
+  `invalid` means unusable metadata and `mixed` means more than one of these
+  outcomes. Format fields describe the last audio frame. At 8000 Hz, G.711
+  with a raw channel count of zero is treated as mono (effective count 1).
+- **Timing:** first and last arrivals are relative to play, not the camera
+  clock. Each track counts gaps of at least one second between complete frames
+  or from its final frame to the end. `max_gap_seconds` includes shorter
+  intervals too. The initial wait is separate. A gap does not prove packet loss.
+
+**For a support request**, run this instead of the first command:
+
+```shell
+quii-helper probe --credentials data/stream_credentials.json --seconds 15 --json
+```
+
+Review and share only the JSON printed to stdout, **never the input JSON**.
+The report excludes addresses, device IDs, credentials, paths, raw errors,
+camera timestamps and media. It includes `schema_version: 1` and `status`.
+Completed windows also include the selected `channel`, `stream`, `seconds`
+and the `video` and `audio` measurements.
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `ok` | At least one complete video frame arrived. Check audio separately. |
+| 1 | `no_video` | Window finished without video. Check channel, stream and saved pair. |
+| 1 | `configuration_error` | No connection attempted. Run `doctor` with the same credentials. |
+| 1 | `connect_failed` | TCP connection failed. Check the LAN address and port. |
+| 1 | `rejected` | The device explicitly refused setup or play. Check the saved pair and stream selection. |
+| 1 | `transport_error` | Setup timed out or the connection broke. |
+| 1 | `preview_failed` | Preview processing failed. Check credentials and protocol compatibility. |
+| 2 | No report | Invalid arguments. See `quii-helper probe --help`. |
+| 130 | `interrupted` | Interrupted during preview. |
 
 ## LAN RTSP From The Command Line
 
@@ -211,7 +285,7 @@ key acquisition and cloud/P2P preview require `connection_mode="cloud"`.
 
 | Operation | Inputs and prerequisites |
 | --- | --- |
-| LAN snapshot, MP4, RTSP (default) | Reachable `CAMERA_DEVICE_HOST`, TCP port `CAMERA_STREAM_PORT` (default `34567`), saved key/auth pair from JSON or `STREAM_KEY` / `AUTH_CODE`, and channel/stream. JPEG/MP4 also needs FFmpeg. |
+| LAN probe, snapshot, MP4, RTSP | Reachable `CAMERA_DEVICE_HOST`, TCP port `CAMERA_STREAM_PORT` (default `34567`), saved key/auth pair from JSON or `STREAM_KEY` / `AUTH_CODE`, and channel/stream. JPEG/MP4 also needs FFmpeg. |
 | Experimental LAN `listen_audio()` | Same LAN IP/port/key/auth pair. Opens a separate receive-only preview; no local audio devices or FFmpeg. For sound in VLC, use `serve_rtsp(audio=True)` instead. |
 | Experimental LAN `talk()` | Same local IP/port/key/auth pair and preview panel/stream. Opens preview first, waits for audio, then opens generic talk 65535. Both require supported G.711; no assets, cloud or FFmpeg. Outgoing PCM must be 8000 Hz mono signed PCM16 LE. This is an active operation. |
 | Experimental computer conversation | LAN preview settings plus the optional `audio` extra, a microphone, headphones and OS audio permissions. Use `session.start_talk()` / `stop_talk()` on the handle from `serve_rtsp()` to share preview and keep video running after talk stops. No cloud or FFmpeg. See [computer conversation](audio.md#computer-conversation-experimental). |
@@ -343,7 +417,7 @@ The command honors `TLS_VERIFY` (true by default), warns when it is explicitly
 disabled, and never retries a failed certificate with verification disabled.
 It reports setting names/sources or a safe cloud/save error, not secret values,
 raw exceptions or the output path. Use the file selected by `--output` in later
-`doctor --credentials FILE` and `rtsp --credentials FILE` commands.
+`doctor --credentials FILE`, `probe --credentials FILE` or `rtsp --credentials FILE` commands.
 
 Exit codes are `0` for saved credentials, `1` for configuration/cloud/save
 failure, `2` for invalid command arguments and `130` for Ctrl+C. A successful

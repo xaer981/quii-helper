@@ -4,6 +4,10 @@ All notable changes will be documented in this file.
 
 ## Unreleased
 
+- Add [`quii-helper probe`](docs/setup.md#lan-stream-probe) for one bounded
+  LAN preview with existing credentials. Compare full-window FPS with the
+  rate between the first and last video frames. Check resolution, audio
+  format and gaps, with optional redacted JSON. `doctor` stays offline.
 - Accept a zero channel count as mono for incoming 8000 Hz G.711 A-law and
   mu-law audio in RTSP, MP4, archive downloads, listening and talk.
   [Audio frames](docs/audio.md#incoming-channel-count) expose the effective

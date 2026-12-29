@@ -29,6 +29,7 @@ from quii_helper.cli.configuration import (
     _setting_problem,
 )
 from quii_helper.cli.presentation import display_path, print_status
+from quii_helper.cli.probe import probe_failure, probe_seconds, run_probe
 from quii_helper.config import AutonomousConfig
 from quii_helper.config.settings_loader import SettingsLoader as SettingsLoader
 from quii_helper.config.validation import (
@@ -304,7 +305,7 @@ def _report_doctor(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run offline checks, cloud bootstrap, LAN RTSP or local archive commands."""
+    """Run offline checks, cloud bootstrap, LAN preview or archive commands."""
     parser = argparse.ArgumentParser(
         prog="quii-helper",
         description="Work with QUII cameras and intercoms. LAN commands never fall back to cloud.",
@@ -312,6 +313,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         epilog=(
             "Start here:\n"
             "  quii-helper doctor                       Check configuration offline\n"
+            "  quii-helper probe                        Measure a short LAN preview\n"
             "  quii-helper rtsp                         Open LAN video in VLC\n"
             "  quii-helper archive --help               Browse saved media\n"
             "\nUse COMMAND --help for command options."
@@ -338,6 +340,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     doctor = commands.add_parser(
         "doctor", help="offline: check LAN settings and tools"
     )
+    probe = commands.add_parser(
+        "probe",
+        help="LAN: measure live video, audio and gaps",
+        description=(
+            "Open one LAN preview with existing credentials. Measure frame "
+            "arrivals without saving media, opening RTSP or contacting the cloud."
+        ),
+    )
+    probe.add_argument(
+        "--seconds",
+        type=probe_seconds,
+        default=10,
+        metavar="N",
+        help="observation time after setup, 1 to 60 seconds (default: 10)",
+    )
+    probe.add_argument(
+        "--json",
+        action="store_true",
+        help="print a redacted JSON report to stdout",
+    )
     rtsp = commands.add_parser(
         "rtsp", help="LAN: serve live video on localhost"
     )
@@ -352,7 +374,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="retry a lost LAN preview on the same RTSP URL after startup",
     )
-    for command in (doctor, rtsp):
+    for command in (doctor, probe, rtsp):
         command.add_argument(
             "--credentials",
             type=Path,
@@ -375,10 +397,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except _PreflightError as exc:
         if args.command == "doctor":
             return _report_doctor(str(exc))
+        if args.command == "probe":
+            return probe_failure("configuration_error", str(exc), args.json)
         print(f"LAN configuration: FAIL. {exc}", file=sys.stderr)
         return 1
     if args.command == "doctor":
         return _report_doctor(
             None, saved_credentials=args.credentials is not None
         )
+    if args.command == "probe":
+        return run_probe(config, args.seconds, json_output=args.json)
     return _serve_lan_rtsp(config, args.port, reconnect=args.reconnect)

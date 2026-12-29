@@ -152,6 +152,7 @@ def test_installed_checks_use_both_archives_and_isolated_imports(
     assert len([cmd for cmd in commands if "--smoke" in cmd]) == 2
     for command in (
         ["doctor"],
+        ["probe"],
         ["rtsp"],
         ["bootstrap"],
         ["archive"],

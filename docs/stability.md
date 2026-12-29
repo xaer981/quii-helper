@@ -21,7 +21,7 @@ the [change policy](#change-policy). For device-specific evidence, see
 | [Live media](api.md#capture-methods) | `capture()`, `snapshot()`, `snapshot_bytes()`, `save_video()`, `record()` and `serve_rtsp()`, including supported MP4 audio, opt-in RTSP audio and opt-in LAN reconnect. The [RTSP handle](api.md#rtsp-streaming) supports `wait_ready()`, statistics, [snapshots](api.md#snapshots-during-rtsp), [MP4 clips with optional history](api.md#recording-during-rtsp), waiting and cleanup. |
 | [Archive metadata](archive-api.md#archive-queries) | Local queries, `list_record_files()` and `watch_archive_events()` use device-local search times. A `CameraArchiveEvent` reports a newly observed entry, **not** proof of a call. |
 | [Device operations](api.md#local-device-read-only-methods) | LAN discovery, local inspection, explicit cloud metadata queries and [door control](api.md#door-control). Check result errors. An accepted door command is **not** confirmation of physical access. |
-| CLI and saved files | Documented options and exit codes of `doctor`, `bootstrap`, `rtsp`, `archive list` and `archive download`, plus versioned credential and [archive JSON](archive-cli.md#private-json-and-file-safety). The transfer API below is separate from the CLI syntax. |
+| CLI and saved files | Documented options and exit codes of `doctor`, `bootstrap`, `probe`, `rtsp`, `archive list` and `archive download`, plus versioned credentials, [probe reports](setup.md#lan-stream-probe) and [archive JSON](archive-cli.md#private-json-and-file-safety). The transfer API below is separate from the CLI syntax. |
 
 ## Experimental Interfaces
 

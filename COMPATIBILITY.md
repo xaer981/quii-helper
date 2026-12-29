@@ -12,7 +12,7 @@ distinguished below.
 
 | Device | App | Validation | Confirmed features and evidence |
 | --- | --- | --- | --- |
-| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
+| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | [LAN stream probe](#tantos-lan-stream-probe), standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
 | Intelbras Allo wT7, revision not specified | Allo Plus | Community tested on hardware | [Home Assistant with quii-helper 1.1.0](#wt7-live-view-and-snapshots) produced JPEGs while idle and during HLS playback. Live view resumed after idle release. Audio was not tested. |
 | Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](#ids9478aw-home-assistant-integration). See the integration-specific workarounds below. |
@@ -150,6 +150,29 @@ It makes no cloud requests during download and does not open live preview.
 Archived-video download, default-protocol JPEG, current high-level
 talk, and door control on `IDS94B1W` remain unverified. No maintainer hardware
 test or camera-WAN-isolation test is implied by this report.
+
+### Tantos LAN Stream Probe
+
+On 2026-12-29, a Raspberry Pi ARM64 ran the development version of
+[`quii-helper probe`](docs/setup.md#lan-stream-probe) twice on panel 2.
+Each profile used one 10-second LAN preview. Both delivered about 20 FPS
+once video started, despite different startup delays.
+
+| Profile | H.264 size | Video frames | First / last arrival | Measured FPS | Stream FPS (derived) |
+| --- | --- | ---: | --- | ---: | ---: |
+| `high` (1) | 1888x1080 | 118 | 4.129 / 9.968 s | 11.80 | 20.04 |
+| `low` (2) | 640x480 | 135 | 3.268 / 9.967 s | 13.50 | 20.00 |
+
+The original reports predate the `stream_fps` field. The last column was
+calculated offline from their frame counts and reported arrival times.
+Both profiles delivered G.711 A-law at 8000 Hz with one raw and one effective
+channel (145 audio frames on `high`, 168 on `low`). Neither track had a gap
+of one second or more after its first frame. This measures frame reception,
+not playback, audible sound or sustained performance.
+
+One separate cloud bootstrap required a temporary TLS verification exception.
+Both probes reused the same credentials without cloud access. Each closed
+its TCP connection, and the temporary credentials were removed after the test.
 
 ### Tantos Snapshots During RTSP
 
@@ -445,6 +468,11 @@ Include the exact hardware/model identifier, firmware, app version, package
 version or commit, platform, protocol variant, any workarounds, and which
 operations you actually tested. Read-only failures can be firmware-specific;
 include the command and error, not only whether preview works.
+
+For live media issues, you can share the redacted output of
+[`quii-helper probe --json`](docs/setup.md#lan-stream-probe). This opens a
+short LAN preview. Share the report only, not the input credentials file.
+Frame reception alone does not confirm playback or audible sound.
 
 Do not open a door just to complete a compatibility checklist. Only report
 physical control if it was explicitly authorized and observed. Redact logs,
