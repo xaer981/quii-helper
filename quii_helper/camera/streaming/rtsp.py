@@ -21,7 +21,10 @@ from quii_helper.camera.runtime.live import (
     validate_timeout,
 )
 from quii_helper.camera.streaming.conversation import CameraConversationSession
-from quii_helper.camera.streaming.talk import CameraTalkSession
+from quii_helper.camera.streaming.talk import (
+    CameraTalkSender,
+    CameraTalkSession,
+)
 from quii_helper.media.h264.io.ffmpeg import render_h264_jpeg
 from quii_helper.models.packets import DecodedQuiiMessage
 from quii_helper.preview.pipeline.config import PreviewCaptureSettings
@@ -58,7 +61,7 @@ class CameraRtspStreamStats(TypedDict):
     Attributes:
         rtsp_clients: Current registered RTSP client count, not only PLAY clients.
         h264: Counters for the current assembler; reset when preview restarts.
-        talk_active: Whether explicit computer microphone/playback is active.
+        talk_active: Whether computer conversation or a PCM sender is active.
     """
 
     rtsp_clients: int
@@ -120,7 +123,7 @@ class CameraRtspStream:
         default_factory=threading.RLock, init=False, repr=False
     )
     _closing: bool = field(default=False, init=False)
-    _talk: CameraConversationSession | None = field(
+    _talk: CameraConversationSession | CameraTalkSender | None = field(
         default=None, init=False, repr=False
     )
     _talk_error: BaseException | None = field(
@@ -356,7 +359,7 @@ class CameraRtspStream:
 
     @property
     def talk_active(self) -> bool:
-        """Experimental: whether computer audio is active on this preview."""
+        """Experimental: whether PC audio or a PCM sender is active."""
         with self._lifecycle_lock:
             return self._talk is not None and self._talk.active
 
@@ -387,36 +390,8 @@ class CameraRtspStream:
         Cloud mode and calls from the producer callback are not supported.
         """
         with self._lifecycle_lock:
-            if self.connection_mode != "lan":
-                raise ConfigurationError("start_talk requires a LAN preview")
-            if (
-                not self._started
-                or self._closing
-                or self._stop_event.is_set()
-                or self._thread is None
-                or not self._thread.is_alive()
-                or (
-                    self.reconnect
-                    and self._ready_announced
-                    and (self._packet_stream is None or not self.ready)
-                )
-            ):
-                raise QuiiConnectionError(
-                    "start_talk requires an active preview session"
-                )
-            if threading.current_thread() is self._thread:
-                raise RuntimeError(
-                    "start_talk cannot block the preview producer callback"
-                )
-            if self._talk is not None:
-                raise RuntimeError(
-                    "Talk is already active, starting or stopping"
-                )
-            talk = CameraTalkSession(
-                self.connector.create_lan_talk_session(), full_duplex=True
-            )
             handle = CameraConversationSession(
-                talk,
+                self._new_talk(require_ready=False),
                 input_device=input_device,
                 output_device=output_device,
                 on_close=self._talk_finished,
@@ -425,14 +400,70 @@ class CameraRtspStream:
             self._talk = handle
         return handle._start()
 
+    def start_talk_sender(self) -> CameraTalkSender:
+        """Experimental: send application PCM on a ready LAN preview.
+
+        Call wait_ready() first. Only the generic talk socket is added. Waits
+        for negotiated G.711 and talk readiness, not incoming preview audio.
+        No microphone, speaker or audio extra is needed. Use send_pcm() on
+        the returned handle, then close it or call stop_talk().
+
+        Raises:
+            ConfigurationError: Not a LAN preview or missing credentials.
+            QuiiConnectionError: Preview not ready, or talk handshake failed.
+            RuntimeError: Another talk mode owns the session, or called
+                from the preview producer.
+
+        Losing preview stops the sender even if RTSP reconnects. A talk-only
+        failure leaves preview running and is visible in talk_error.
+        """
+        with self._lifecycle_lock:
+            handle = CameraTalkSender(
+                self._new_talk(require_ready=True),
+                on_close=self._talk_finished,
+            )
+            self._talk_error = None
+            self._talk = handle
+        return handle._start()
+
+    def _new_talk(self, *, require_ready: bool) -> CameraTalkSession:
+        """Validate and construct under the lifecycle lock; open outside it."""
+        if self.connection_mode != "lan":
+            raise ConfigurationError("Talk requires a LAN preview")
+        if threading.current_thread() is self._thread:
+            raise RuntimeError(
+                "Talk cannot block the preview producer callback"
+            )
+        if (
+            not self._started
+            or self._closing
+            or self._stop_event.is_set()
+            or self._thread is None
+            or not self._thread.is_alive()
+            or (
+                (require_ready or (self.reconnect and self._ready_announced))
+                and (self._packet_stream is None or not self.ready)
+            )
+        ):
+            raise QuiiConnectionError(
+                "Talk requires an active preview session"
+            )
+        if self._talk is not None:
+            raise RuntimeError("Talk is already active, starting or stopping")
+        return CameraTalkSession(
+            self.connector.create_lan_talk_session(), full_duplex=True
+        )
+
     def stop_talk(self) -> None:
-        """Experimental: stop talk and local audio only; safe to repeat."""
+        """Experimental: stop either talk mode, not preview; safe to repeat."""
         with self._lifecycle_lock:
             handle = self._talk
         if handle is not None:
             handle.close()
 
-    def _talk_finished(self, handle: CameraConversationSession) -> None:
+    def _talk_finished(
+        self, handle: CameraConversationSession | CameraTalkSender
+    ) -> None:
         with self._lifecycle_lock:
             if self._talk is handle:
                 self._talk_error = handle.error
@@ -442,7 +473,7 @@ class CameraRtspStream:
         """Fan out completed frames, never read or reassemble preview a second time."""
         with self._lifecycle_lock:
             handle = self._talk
-        if handle is not None:
+        if isinstance(handle, CameraConversationSession):
             handle._talk._feed_preview_frame(frame)
 
     def start(self) -> "CameraRtspStream":

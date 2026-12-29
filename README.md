@@ -21,8 +21,9 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
 - **Watch and capture:** stream to VLC, take JPEG snapshots and record MP4
   clips from one preview. Optionally include a few seconds before an event.
   RTSP audio and recording history are off by default.
-- **Listen and talk:** receive audio or start a two-way conversation on the
-  same preview with the [Python API](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#computer-conversation-experimental).
+- **Listen and talk:** use a [computer headset](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#computer-conversation-experimental)
+  or [send audio from your application](https://github.com/xaer981/quii-helper/blob/main/docs/audio.md#send-pcm-during-rtsp-experimental)
+  without opening a second preview.
 - **Browse and integrate:** list or download archived JPEG/MP4 in the terminal
   or from a script. The API also provides archive observation, device inspection,
   LAN discovery, cloud call history and explicit door control.
@@ -291,8 +292,9 @@ and [archive downloads from Python](https://github.com/xaer981/quii-helper/blob/
 ## Tested In The Real World
 
 - **Tantos Marilyn Wi-Fi s / vHome 2.2:** verified [simultaneous RTSP, JPEG and MP4 with sound](https://github.com/xaer981/quii-helper/blob/main/COMPATIBILITY.md#tantos-recording-during-rtsp)
-  on Raspberry Pi ARM64. Also tested LAN talk, archived video, cloud history
-  and explicit door opening.
+  and [sending speech during video-only RTSP](https://github.com/xaer981/quii-helper/blob/main/COMPATIBILITY.md#tantos-pcm-during-video-only-rtsp)
+  on Raspberry Pi ARM64. Also tested archived video, cloud history and explicit
+  door opening.
 - **Vimar K40955 / vEye Pro 1.9.4.0.2:** community-confirmed LAN RTSP;
   observed 352x288 / about 20 FPS, with unresolved audio. No blanket
   high-resolution/talk claim.

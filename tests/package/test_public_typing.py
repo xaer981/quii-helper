@@ -10,7 +10,7 @@ import pytest
 IMPORTS = """
 from pathlib import Path
 
-from quii_helper import Camera
+from quii_helper import Camera, CameraTalkSender
 from quii_helper.camera.streaming import CameraRtspStream
 from quii_helper.config import AutonomousConfig
 """
@@ -31,6 +31,10 @@ def inspect_session(session: CameraRtspStream) -> tuple[int, bool, AutonomousCon
     frames: int = session.stats['h264']['frames']
     buffered: int = session.stats['h264']['cframe_pack']['trailing_partial_bytes']
     active: bool = session.stats['talk_active']
+    sender: CameraTalkSender = session.start_talk_sender()
+    with sender as handle:
+        handle.send_pcm(bytes(640))
+        codec: int | None = handle.codec
     config: AutonomousConfig = session.connector.config
     return frames + buffered, active, config
 """,
@@ -42,10 +46,12 @@ def invalid_session(session: CameraRtspStream) -> None:
     session.stats['rtsp_clients'] = 'not an integer'
     session.stats['h264']['missing_counter']
     session.connector.not_a_connector_method()
+    session.start_talk_sender().send_pcm("not bytes")
 """,
             [
                 "[typeddict-item]",
                 "[attr-defined]",
+                "[arg-type]",
                 "rtsp_clients",
                 "missing_counter",
                 "not_a_connector_method",

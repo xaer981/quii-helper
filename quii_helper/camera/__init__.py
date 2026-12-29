@@ -121,6 +121,7 @@ from quii_helper.camera.settings import options
 from quii_helper.camera.streaming import (
     CameraAudioStream,
     CameraConversationSession,
+    CameraTalkSender,
     CameraTalkSession,
 )
 from quii_helper.cloud.alarms import CameraCallEvent, CameraCallEventPage
@@ -140,6 +141,7 @@ __all__ = [
     "CameraAudioFrame",
     "CameraAudioStream",
     "CameraConversationSession",
+    "CameraTalkSender",
     "CameraTalkSession",
     "CameraCallEvent",
     "CameraCallEventPage",

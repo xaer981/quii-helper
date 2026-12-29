@@ -16,6 +16,7 @@ ROOT_PUBLIC_API = [
     "CameraAudioFrame",
     "CameraAudioStream",
     "CameraConversationSession",
+    "CameraTalkSender",
     "CameraTalkSession",
     "CameraCallEvent",
     "CameraCallEventPage",

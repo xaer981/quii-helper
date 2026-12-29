@@ -10,7 +10,8 @@ conversation APIs are [experimental](stability.md#experimental-interfaces).
 | --- | --- | --- |
 | Listen in VLC | [`serve_rtsp(audio=True)`](api.md#rtsp-streaming) | RTSP preview with incoming audio when available. |
 | Read encoded frames | [`listen_audio()`](#receive-only-audio-experimental) | A separate receive-only preview. |
-| Send PCM from your application | [`talk()`](#lan-talk-experimental) | A preview and a talk connection. |
+| Send PCM and receive frames without RTSP | [`talk()`](#lan-talk-experimental) | A new preview and a talk connection. Requires incoming audio. |
+| Send PCM while RTSP is running | [`session.start_talk_sender()`](#send-pcm-during-rtsp-experimental) | Only a talk connection. No microphone or incoming audio required. |
 | Talk from a computer | [`converse()` or `session.start_talk()`](#computer-conversation-experimental) | Microphone and speaker. Use the session method to reuse RTSP preview. |
 
 ## Incoming Channel Count
@@ -157,6 +158,53 @@ generic talk is selected automatically. It does not run from the default main. T
 your own hardware only when talk activation is safe; do not assume a working
 video or receive-only audio stream proves outgoing talk support.
 
+## Send PCM During RTSP (Experimental)
+
+Use this for a server, browser or TTS application that already has a
+[LAN preview](api.md#rtsp-streaming). It sends your PCM to the intercom
+through a separate talk connection, **not** through an RTSP backchannel.
+It never starts a second preview, accesses local audio devices or contacts
+the cloud. The optional `audio` extra is not needed.
+
+**Active operation:** opening talk can interrupt a call even before you send
+audio. Only start it when requested. This example accepts an already open
+`session` and raw signed PCM16 little-endian, 8000 Hz, mono (no WAV header).
+
+```python
+def send_clip(session, pcm: bytes) -> None:
+    if not pcm or len(pcm) % 2:
+        raise ValueError("Provide complete PCM16 samples")
+    session.wait_ready()
+    with session.start_talk_sender() as sender:
+        for offset in range(0, len(pcm), 16000):
+            batch = pcm[offset : offset + 16000]
+            sender.send_pcm(batch + bytes(-len(batch) % 640))
+    # RTSP continues. No need to open a new preview for the next clip.
+```
+
+- Start with `camera.serve_rtsp()` for video only. The sender waits for
+  G.711 negotiation and talk readiness, **not** a preview audio frame.
+  If you choose `audio=True`, RTSP itself still requires supported audio.
+  For incoming sound use the RTSP viewer, not the sender.
+- `send_pcm()` accepts 1-25 blocks of 640 bytes (40 ms each). The example
+  pads the final partial block with silence. For live audio, buffer partial
+  blocks between calls. Use one producer and no extra pacing sleep. Startup
+  and sending block: run them off the event loop and outside preview callbacks.
+- `sender.codec` is 4 (A-law) or 5 (mu-law). Check `sender.active` and
+  `sender.error` during pauses. A talk failure stops the sender, not RTSP;
+  `session.talk_error` retains the failure until the next talk start.
+- `sender.close()`, context exit or `session.stop_talk()` cancels pending
+  transmission. Desktop talk and the sender are mutually exclusive. Preview
+  loss closes the sender; even with `reconnect=True`, start a **new** sender
+  explicitly after recovery. Do not retry an uncertain send automatically.
+
+**Hardware check:** on [Tantos panel 2](../COMPATIBILITY.md#tantos-pcm-during-video-only-rtsp),
+the owner heard clear, uninterrupted speech while video-only RTSP continued.
+`audio=False` excludes audio from the RTSP output; it does not tell you
+whether the intercom sends audio to the library. A source that sends no
+audio frames was tested offline only. A successful `send_pcm()` confirms
+transmission, not audible playback on another device.
+
 ## Computer Conversation (Experimental)
 
 Start preview normally with `serve_rtsp()`,
@@ -213,7 +261,7 @@ with camera.serve_rtsp(port=8554) as session:
 | --- | --- |
 | `session.start_talk(input_device=None, output_device=None)` | Wait for audio/talk readiness, then return a nonblocking `CameraConversationSession`. Explicitly activates the PC microphone/playback; adds only generic talk, no second preview. LAN only. |
 | `session.stop_talk()` | Stop/cancel microphone, local playback and talk, leaving preview/RTSP alive. Idempotent. A later start creates a fresh talk session. |
-| `session.talk_active` | Whether local audio is active; False during startup/after stop. |
+| `session.talk_active` | Whether desktop talk or an application PCM sender is active. |
 | `session.talk_error` | Last isolated talk failure, cleared on the next start attempt. Preview failure is separate and raised by `session.wait()`. |
 | `conversation.wait(timeout=None)` | Wait interruptibly and raise asynchronous talk/audio errors. A finite nonnegative timeout leaves the handle active; it is not a recording duration. |
 | `conversation.active`, `conversation.error` | Active state and first asynchronous error of this particular handle. |

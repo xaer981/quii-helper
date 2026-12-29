@@ -219,7 +219,7 @@ and vEye Pro 1.9.4.0.2 (SHA-256
 | --- | --- | --- | --- |
 | `ParseURL` | `0051b3d4` | `005151f8` | Generic channel 0 becomes 65535. |
 | `SendSetup` | `0051b598` | `005153bc` | Plain 32-byte A9; byte 9 is 2 for talk. |
-| `SendOpen` | `0051b6ac` | `005154d0` | Type 0B, channel at 13, byte 15 zero; `adminapp2&&password` followed by empty custom id, SHA256 over header/body. |
+| `SendOpen` | `0051b6ac` | `005154d0` | Type 0B, channel at 13, byte 15 zero; `adminapp2&&password` followed by custom id, SHA256 over header/body. |
 | `OnRecvOpen` / `GetCodecType` | `0051bd08` / `0051bc68` | `00515cac` / `00515c0c` | Status at 11, codec mask at 12; indices 0/1 map to native codec 4/5. Byte 14 selects compact vs full CPacket output. |
 | `SendPlay` / `OnSendRequest` | `0051bf1c` / `0051bfa0` | `00515ec0` / `00515f44` | Send C1 then D1. Request channel at 11, enabled at 13; C includes codec selector at 14 and rate at 15. SHA256 covers the header only. |
 | `OnRecvPlay` | `0051c444` | `005163e8` | Check C/D status; successful D, not C alone, establishes ready state. |
@@ -228,15 +228,18 @@ and vEye Pro 1.9.4.0.2 (SHA-256
 | `OnStop` | `0051b2bc` | `005150e0` | Stop the base transport and release queued packets. |
 | JNI `audioToggleEx` | `0042be60` | `0043a220` | With talk-listen disabled, select `QVPlayerListen` and disable `QVTalkListen`; preview and talk are distinct receive sources. |
 
-vEye adds optional client-id/uhid strings in Open when client-id is nonempty;
-the no-client-id path matches vHome. This implementation uses that common
-path, not vendor-specific HS/IP-device or GLNK fallback. In both Java builds,
+Allo Plus 2.4.77.17 arm64 confirms the same direct LAN sequence:
+`SendOpen` at `00513bec`, `OnRecvOpen` at `005142d0` and `OnRecvPlay`
+at `00514a0c`. The selector is parsed separately; the URL path is not a
+custom id. Allo Plus and vEye can append a nonempty client id, with optional
+`uhid` in vEye. This implementation sends an empty custom id without
+those extensions or vendor-specific HS/IP-device or GLNK fallback. In both Java builds,
 `QvPlayerCore.buildTalkConnection()` defaults to `65535`, separately from the
 preview panel. `AudioPlayerManager.startSendVoice` disables incoming talk
 audio during half-duplex transmission and restores it afterwards; full-duplex
 leaves it enabled. These toggles do not stop preview reads in our API.
 
-The coordinator waits for the first supported preview audio frame before
+The standalone `Camera.talk()` coordinator waits for the first supported preview audio frame before
 opening talk, queueing that frame and preserving any partial CFrame. The
 normal queue bound also applies during startup. A dedicated
 preview worker then keeps draining video/audio while the talk worker handles
@@ -247,6 +250,16 @@ and thread-start failures release partially opened resources too.
 The first-audio gate is host-side readiness policy matching the successful
 Pi probe; native Java can preconnect talk once preview reaches state 4 and
 does not itself require an E3 frame before that preconnection.
+
+`CameraRtspStream.start_talk_sender()` requires a ready LAN preview but
+does not subscribe to its audio. It uses the same generic talk connection,
+checks C/D replies and drains control traffic even while idle. There are no
+per-batch receive toggles. A separate application pacing clock carries timing
+across calls, resetting after stalls rather than bursting queued speech.
+The [Tantos panel 2 test](../COMPATIBILITY.md#tantos-pcm-during-video-only-rtsp)
+confirmed audible A-law speech during video-only RTSP. Disabling the RTSP
+audio track does not imply the absence of incoming E3 frames; the no-E3
+startup case was tested with a synthetic preview.
 
 Codec policy is deliberately narrower than native: choose the supported
 intersection (A-law first, then mu-law), not the SDK's preference for codec

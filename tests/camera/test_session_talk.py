@@ -590,6 +590,8 @@ def test_talk_start_is_rejected_inside_producer_callback(monkeypatch):
         def observe(frame):
             with pytest.raises(RuntimeError, match="producer callback"):
                 stream.start_talk()
+            with pytest.raises(RuntimeError, match="producer callback"):
+                stream.start_talk_sender()
             called.set()
             original(frame)
 
@@ -619,4 +621,8 @@ def test_inactive_or_cloud_session_rejected_without_audio_or_talk(
         ConfigurationError if mode == "cloud" else QuiiConnectionError
     ):
         stream.start_talk()
+    with pytest.raises(
+        ConfigurationError if mode == "cloud" else QuiiConnectionError
+    ):
+        stream.start_talk_sender()
     factory.assert_not_called()

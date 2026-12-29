@@ -3,6 +3,7 @@
 import math
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Condition, Event, Lock, Thread, current_thread
 from typing import Any
@@ -74,6 +75,7 @@ class CameraTalkSession:
         self._error: Exception | None = None
         self._received: deque[CameraAudioFrame] = deque()
         self._batch: _SendBatch | None = None
+        self._sender_deadline: float | None = None
         self._packer = QuiiCFramePack()
         self.frames_sent = 0
         self.dropped_frames = 0
@@ -131,21 +133,23 @@ class CameraTalkSession:
                                 "LAN talk shared preview did not provide audio before startup deadline"
                             )
                         self._condition.wait(remaining)
-            self._check_available(require_open=False)
-            self._session.open()
-            self._check_available(require_open=False)
-            worker = Thread(
-                target=self._run, name="quii-lan-talk", daemon=True
-            )
-            self._worker = worker
-            worker.start()
-            self._check_available()
+            self._open_transport(self._run)
             return self
         except BaseException as exc:
             self.close()
             if isinstance(exc, Exception) and self._error is not None:
                 self._check_available(require_open=False)
             raise
+
+    def _open_transport(self, run: Callable[[], None]) -> None:
+        """Complete the talk handshake before starting the sole I/O worker."""
+        self._check_available(require_open=False)
+        self._session.open()
+        self._check_available(require_open=False)
+        worker = Thread(target=run, name="quii-lan-talk", daemon=True)
+        self._worker = worker
+        worker.start()
+        self._check_available()
 
     def send_pcm(self, pcm: bytes) -> None:
         """Send 1-25 complete 40ms PCM16 LE blocks, with bounded backpressure.
@@ -199,6 +203,7 @@ class CameraTalkSession:
             with self._condition:
                 self._check_available()
                 self._batch = batch
+                self._condition.notify_all()
                 while self._batch is batch and not self._stopped.is_set():
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
@@ -208,10 +213,13 @@ class CameraTalkSession:
                 if not timed_out:
                     self._check_available()
             if timed_out:
-                self.close()
-                raise QuiiConnectionError(
+                error = QuiiConnectionError(
                     "LAN talk send deadline exceeded; no retry attempted"
                 )
+                if self._sender_deadline is not None:
+                    self._record_failure(error)
+                self.close()
+                raise error
         finally:
             self._producer.release()
 
@@ -249,15 +257,27 @@ class CameraTalkSession:
         ):
             self._session.request_receive(False)
             return
-        if time.monotonic() < batch.next_send:
+        clock = (
+            time.monotonic
+            if self._sender_deadline is None
+            else time.perf_counter
+        )
+        if clock() < batch.next_send:
             return
         if batch.offset < len(batch.pcm):
             assert self.codec is not None
             block = batch.pcm[batch.offset : batch.offset + PCM_FRAME_BYTES]
             self._session.send_audio(encode_g711(block, self.codec))
             batch.offset += PCM_FRAME_BYTES
-            # Never burst old microphone samples to catch up after a stalled send.
-            batch.next_send = time.monotonic() + FRAME_SECONDS
+            now = clock()
+            if self._sender_deadline is not None:
+                # Carry the application clock across batches, absorbing small
+                # scheduling delays but never catching up after a stall.
+                late = now - self._sender_deadline
+                if 0 <= late < FRAME_SECONDS / 2:
+                    now = self._sender_deadline
+                self._sender_deadline = now + FRAME_SECONDS
+            batch.next_send = now + FRAME_SECONDS
             self.frames_sent += 1
             if not batch.live:
                 return
@@ -326,9 +346,20 @@ class CameraTalkSession:
             self._stop()
 
     def _run(self) -> None:
+        continuous = self._sender_deadline is not None
         try:
             while not self._stopped.is_set():
                 self._advance_send()
+                if continuous and self._batch is None:
+                    # Hand off directly to the next PCM call before polling
+                    # the socket again. Idle senders still drain keepalives.
+                    with self._condition:
+                        if self._condition.wait_for(
+                            lambda: self._batch is not None
+                            or self._stopped.is_set(),
+                            timeout=0.01,
+                        ):
+                            continue
                 try:
                     self._session.recv_message(timeout=0.01)
                 except TimeoutError:
@@ -415,4 +446,85 @@ class CameraTalkSession:
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         """Stop even if microphone/application processing raises an exception."""
+        self.close()
+
+
+class CameraTalkSender:
+    """Experimental: application PCM sender from session.start_talk_sender().
+
+    Owns only the talk connection. The parent keeps reading preview; incoming
+    audio is neither required nor consumed by this handle. No local audio
+    device, cloud fallback, resampling or automatic replay is involved.
+    """
+
+    def __init__(
+        self,
+        talk: CameraTalkSession,
+        *,
+        on_close: Callable[["CameraTalkSender"], None],
+    ) -> None:
+        self._talk = talk
+        self._on_close = on_close
+
+    def _start(self) -> "CameraTalkSender":
+        try:
+            self._talk._sender_deadline = 0.0
+            self._talk._open_transport(self._run)
+            return self
+        except BaseException as exc:
+            if isinstance(exc, Exception):
+                self._talk._record_failure(exc)
+            try:
+                self.close()
+            finally:
+                self._on_close(self)
+            raise
+
+    def _run(self) -> None:
+        try:
+            self._talk._run()
+        finally:
+            self._on_close(self)
+
+    @property
+    def active(self) -> bool:
+        """Whether the negotiated talk worker is running and not cancelled."""
+        worker = self._talk._worker
+        return (
+            worker is not None
+            and worker.is_alive()
+            and not self._talk._stopped.is_set()
+        )
+
+    @property
+    def error(self) -> Exception | None:
+        """First talk failure, including a disconnect while idle."""
+        return self._talk._error
+
+    @property
+    def codec(self) -> int | None:
+        """Negotiated outgoing G.711 codec: 4 for A-law, 5 for mu-law."""
+        return self._talk.codec
+
+    def send_pcm(self, pcm: bytes) -> None:
+        """Send 1-25 paced blocks of signed 8 kHz mono PCM16 LE.
+
+        Args:
+            pcm: 640-16000 bytes in multiples of 640 (40 ms per block).
+
+        Blocks through the last playback interval. Use one producer, off the
+        event loop. A failed send is never retried; playback is not confirmed.
+        """
+        self._talk.send_pcm(pcm)
+
+    def close(self) -> None:
+        """Cancel pending PCM and stop talk, leaving the RTSP preview open."""
+        self._talk.close()
+
+    def __enter__(self) -> "CameraTalkSender":
+        """Return the opened sender without starting another connection."""
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        """Stop sending on normal exit, cancellation or error."""
         self.close()

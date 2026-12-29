@@ -9,6 +9,33 @@ from quii_helper import CameraDoorOpenResult
 
 
 class ExampleModuleTests:
+    def test_documented_rtsp_pcm_clip_pads_only_the_last_block(self):
+        root = Path(__file__).resolve().parents[2]
+        source = next(
+            block
+            for block in re.findall(
+                r"```python\n(.*?)\n```",
+                (root / "docs/audio.md").read_text(encoding="utf-8"),
+                re.DOTALL,
+            )
+            if "session.start_talk_sender()" in block
+        )
+        scope = {}
+        exec(compile(source, "docs/audio.md", "exec"), scope)
+        session = MagicMock()
+        for invalid in (b"", b"x"):
+            with pytest.raises(ValueError):
+                scope["send_clip"](session, invalid)
+        session.start_talk_sender.assert_not_called()
+        scope["send_clip"](session, b"a" * 16000 + b"bc")
+        session.wait_ready.assert_called_once_with()
+        session.start_talk_sender.assert_called_once_with()
+        context = session.start_talk_sender.return_value
+        calls = context.__enter__.return_value.send_pcm.call_args_list
+        assert [c.args[0] for c in calls] == [b"a" * 16000, b"bc" + bytes(638)]
+        context.__exit__.assert_called_once()
+        session.close.assert_not_called()
+
     @pytest.mark.parametrize("document", ["README.md", "docs/api.md"])
     def test_documented_rtsp_example_waits_and_reports_producer_failure(
         self, document

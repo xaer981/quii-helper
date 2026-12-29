@@ -24,6 +24,7 @@ Already have the JSON? [Watch locally](setup.md#later-runs-load-and-view-locally
 | Get a key for LAN media | [Cloud setup and bootstrap](setup.md#first-run-fetch-and-save). Skip this step if you already have a saved key/auth pair. |
 | Watch a live stream in VLC | [LAN settings and saved-file example](setup.md#later-runs-load-and-view-locally) or [Python RTSP API](api.md#rtsp-streaming). |
 | Inspect audio frames or send PCM | [Receive-only audio](audio.md#receive-only-audio-experimental) and [LAN talk](audio.md#lan-talk-experimental). |
+| Send audio during RTSP without a microphone | [Send PCM on the running LAN preview](audio.md#send-pcm-during-rtsp-experimental). |
 | Watch and talk from a computer | [Computer conversation](audio.md#computer-conversation-experimental). Uses the same preview plus the optional audio extra, microphone and headphones. |
 
 ### Archive And Events

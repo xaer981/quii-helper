@@ -123,6 +123,7 @@ from quii_helper.camera import (
     CameraDoorOpenResult,
     CameraIotCommandSupportInfo,
     CameraStreamCredentials,
+    CameraTalkSender,
     CameraTalkSession,
 )
 from quii_helper.config import (
@@ -151,6 +152,7 @@ __all__ = [
     "CameraAudioFrame",
     "CameraAudioStream",
     "CameraConversationSession",
+    "CameraTalkSender",
     "CameraTalkSession",
     "CameraCallEvent",
     "CameraCallEventPage",
