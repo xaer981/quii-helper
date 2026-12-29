@@ -14,7 +14,8 @@ distinguished below.
 | --- | --- | --- | --- |
 | Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | Standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
-| Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7). Integration release `0.7.3` pins `quii-helper==0.9.0`; see the CI results and hardware limits below. |
+| Intelbras Allo wT7, revision not specified | Allo Plus | Community tested on hardware | [Home Assistant with quii-helper 1.1.0](#wt7-live-view-and-snapshots) produced JPEGs while idle and during HLS playback. Live view resumed after idle release. Audio was not tested. |
+| Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](#ids9478aw-home-assistant-integration). See the integration-specific workarounds below. |
 | Intelbras Allo wT7, reported model `IDS94B1W` | Allo Plus | Community verified | LAN live capture, HTTPS archive listing, and complete 1280x720 archive JPEG download with `protocol="pipelined"`, [confirmed by ricfwolff on 2026-11-02](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434) using `main` commit `1d6d81d`. |
 
 Community verified means a device owner or integration author reported the
@@ -75,6 +76,25 @@ They do not establish Allo Plus support in `Camera.fetch_stream_credentials()`
 or compatibility with crypto assets extracted from that app. The verified
 cloud/P2P asset profile described below remains unchanged.
 
+#### wT7 Live View And Snapshots
+
+On 2026-12-29, the integration maintainer [reported three successful rounds
+on a physical wT7](https://github.com/fdaneluzzi/homeassistant-allo-wt7/pull/35#issuecomment-8184948849)
+using integration `0.7.3` **with [PR #35](https://github.com/fdaneluzzi/homeassistant-allo-wt7/pull/35)
+applied** and `quii-helper==1.1.0`. The unmodified `0.7.3` release pins
+`0.9.0`. The report did not specify the hardware revision or firmware.
+
+- An idle snapshot returned a valid JPEG.
+- Home Assistant received HLS video segments. Two concurrent snapshots
+  returned valid JPEGs without interrupting playback.
+- Live view restarted after the 90-second idle release. No errors appeared
+  in the integration logs.
+
+The [PR's video bridge](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/bc50c1291f13f09cdb5a6ddf5ef5d539aac119a3/custom_components/allo_wt7/video.py)
+uses `Camera.snapshot_bytes()` when idle and `session.snapshot_bytes()`
+during live view. This test did not cover audio, talk-back, ringing or door
+control. It does not validate the zero-channel audio fix on a physical wT7.
+
 #### IDS9478AW: Home Assistant Integration
 
 [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7)
@@ -83,7 +103,8 @@ and ring detection on `IDS9478AW`. The [0.7.3 release](https://github.com/fdanel
 [pins `quii-helper==0.9.0`](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/v0.7.3/custom_components/allo_wt7/manifest.json).
 Dependency update [PR #25](https://github.com/fdaneluzzi/homeassistant-allo-wt7/pull/25)
 passed [HACS and Hassfest CI checks](https://github.com/fdaneluzzi/homeassistant-allo-wt7/actions/runs/48805373688)
-before merging. No physical wT7 test has been reported for this version pair.
+before merging. The [hardware test above](#wt7-live-view-and-snapshots)
+used a different version pair.
 
 The [integration's video bridge](https://github.com/fdaneluzzi/homeassistant-allo-wt7/blob/v0.7.3/custom_components/allo_wt7/video.py)
 uses `Camera.snapshot()` and `Camera.serve_rtsp()` with explicit LAN credentials.
@@ -396,6 +417,7 @@ evidence. Playback with the camera's WAN blocked remains unverified.
 | Tantos shared-preview talk on physical Pi, 2026-10-29 | PR #19 `679ef71`: file-backed speech source and reply recorder; owner confirmed intelligibility both ways on panel 2. No incoming talk-queue drops; video continued after talk stop, then workers/sockets closed. | A physical PC microphone/headphones backend, overlapping-speech quality, echo cancellation, long-run soak, or Vimar talk. |
 | Vimar K40955 community report, 2026-10-25 | The owner confirmed `lan_rtsp` video in [issue #5](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080), after troubleshooting cloud bootstrap. | Independent maintainer testing, strict cloud TLS validation, JPEG/MP4, door control, call history, two-way audio, or other firmware. |
 | Intelbras Allo wT7 `IDS9478AW` community integration, reviewed 2026-11-02 | [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7) uses quii-helper for LAN snapshots/RTSP, with additional audio/geometry workarounds. | The current unmodified package, high-level talk/door APIs, a generic local ring subscription, or all wT7 variants. |
+| Physical Intelbras Allo wT7, community test, 2026-12-29 | [Integration 0.7.3 with PR #35 and quii-helper 1.1.0](#wt7-live-view-and-snapshots): idle and concurrent JPEGs, uninterrupted HLS and restart after idle release. | A specific hardware revision, unmodified integration releases, audio, talk-back, ringing or door control. |
 | Intelbras Allo wT7 `IDS94B1W` community check, 2026-11-02 | [Owner confirmation](https://github.com/xaer981/quii-helper/issues/20#issuecomment-6577888434): `main` `1d6d81d`, nested archive selectors, explicit pipelined download, 53,755-byte JPEG decoded at 1280x720. | Independent hardware validation of the released artifact, default-protocol JPEG, archived video on Intelbras, high-level talk/door APIs, or other firmware. |
 | Tantos LAN RTSP recovery on Raspberry Pi ARM64, 2026-11-12 | Development wheel, panel 2/low: FFmpeg decoded 12 frames directly and 12 frames each before and after closing the test TCP connection through an isolated loopback proxy. The first retry restored readiness in about 4 seconds on the same RTSP URL. LAN playback used the saved pair without cloud requests; both CLI runs exited 130 and released their ports. | The final release artifact, VLC recovery, audio recovery, a real-device video stall without TCP closure, or other hardware. |
 
