@@ -34,6 +34,7 @@ includes its fields and methods.
 | [Receive encoded frames](audio.md#receive-only-audio-experimental) | `Camera.listen_audio()`, `CameraAudioStream`, `CameraAudioFrame` |
 | [Talk and computer audio](audio.md#lan-talk-experimental) | `Camera.talk()`, `Camera.converse()`, `CameraTalkSession`, `CameraConversationSession` |
 | [Talk on the running preview](audio.md#computer-conversation-experimental) | `CameraRtspStream.start_talk()`, `CameraRtspStream.stop_talk()`, `CameraRtspStream.talk_active`, `CameraRtspStream.talk_error` |
+| [Application PCM on the running preview](audio.md#send-pcm-during-rtsp-experimental) | `CameraRtspStream.start_talk_sender()`, `CameraTalkSender` |
 | [Cloud call history](api.md#incoming-call-history-experimental) | `Camera.get_cloud_call_events()`, `Camera.get_call_events()` (same operation), `CameraCallEventPage`, `CameraCallEvent` |
 | [Archive transfer](archive-api.md#archive-downloads-and-metadata) | `Camera.download_record()` with either `protocol="default"` or `protocol="pipelined"` |
 

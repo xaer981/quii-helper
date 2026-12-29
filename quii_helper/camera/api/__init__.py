@@ -3878,8 +3878,9 @@ class Camera:
         The default LAN source uses only the supplied IP/auth code/stream key.
         Use `handle.snapshot()`, `handle.snapshot_bytes()` or `handle.save_video()`
         for JPEGs or MP4 from the same preview. Only rendering needs FFmpeg.
-        The LAN handle also offers experimental start_talk()/stop_talk()
-        with PC audio. Serving RTSP alone never activates these features.
+        For experimental LAN talk, choose start_talk() with PC audio or
+        start_talk_sender() with application PCM. Serving RTSP alone never
+        activates either feature.
 
         Example:
             ```python
@@ -3906,8 +3907,10 @@ class Camera:
             Started `CameraRtspStream` handle. The client URL is available as
             `handle.url`.
             Optional LAN `handle.start_talk()` requires the audio extra and
-            returns a CameraConversationSession. Stopping it leaves RTSP
-            active; closing the parent releases both.
+            returns a CameraConversationSession. After wait_ready(),
+            handle.start_talk_sender() returns a CameraTalkSender without
+            local audio devices. stop_talk() leaves RTSP active; closing
+            the parent stops either talk mode.
         """
         if self.config.connection_mode == "lan":
             validate_lan_config(self.config)

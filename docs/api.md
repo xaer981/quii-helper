@@ -356,7 +356,8 @@ without starting the microphone or sending audio.
 ## LAN Talk (Experimental)
 
 [Send PCM or a WAV file](audio.md#lan-talk-experimental) using a LAN talk
-session. This activates the intercom speaker.
+session. If RTSP is already running, [send PCM on that preview](audio.md#send-pcm-during-rtsp-experimental)
+instead. Both are active operations that can interrupt an intercom call.
 
 ## Computer Conversation (Experimental)
 
@@ -397,8 +398,9 @@ Keep `CAMERA_CONNECTION_MODE=lan` for direct playback.
 Pass **`audio=True`** for H.264 plus G.711
 A-law/mu-law, 8000 Hz mono. Both tracks use **the same camera connection and
 CFrame assembler**; do not open `listen_audio()` as well. `serve_rtsp()` alone
-starts no audio decoding, resampling, microphone, speaker or talk connection;
-those are explicit opt-ins through `session.start_talk()`.
+starts no audio decoding, resampling, microphone, speaker or talk connection.
+On LAN, explicitly choose `session.start_talk()` for a headset or
+`session.start_talk_sender()` for application-supplied PCM.
 The library default remains video-only; `quii_helper.main` opts into audio.
 For 8000 Hz G.711, [`channels=0` is accepted as mono](audio.md#incoming-channel-count).
 
@@ -415,7 +417,7 @@ Old viewer sessions are not resumed, and new viewers start at a keyframe.
 If recovery is exhausted or setup/play is rejected, `session.wait()` reports
 the error.
 This does not retry initial startup, refresh credentials, contact the
-cloud, or restart a conversation.
+cloud, or restart either talk mode.
 
 RTSP paths are normalized (`"/live/"` becomes `"/live"`; `"/"` is supported).
 DESCRIBE returns a `Content-Base` matching the authority used by the viewer,
@@ -448,11 +450,13 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.save_video(duration_seconds, output_path=None, prebuffer_seconds=0)` | [Record MP4](#recording-during-rtsp) from this preview and return its absolute `Path`. |
 | `session.wait(timeout=None)` | Wait for completion; re-raise producer failure; remain responsive to `Ctrl+C`. A timeout alone does not close the stream. |
 | `session.close()` | Request cancellation and release the listener; also called by the context manager. |
-| `session.start_talk()` / `session.stop_talk()` | Experimental PC conversation on the same LAN preview, including `session.talk_active` and `session.talk_error`. See [computer conversation](audio.md#computer-conversation-experimental). Preview alone never opens audio devices. |
+| `session.start_talk()` | Experimental [computer conversation](audio.md#computer-conversation-experimental) on the same LAN preview. Explicitly starts local microphone and playback. |
+| `session.start_talk_sender()` | Experimental [application PCM sender](audio.md#send-pcm-during-rtsp-experimental) on a ready LAN preview. No local audio devices or incoming sound required. |
+| `session.stop_talk()` | Stop either talk mode without closing RTSP. Only one can run at a time. Check `session.talk_active` and `session.talk_error` for state and errors. |
 
 `session.stats` remains an ordinary dictionary, with typed keys for IDE/static
 checking. `rtsp_clients` counts currently registered clients, including those
-not yet playing; `talk_active` describes explicit computer conversation.
+not yet playing; `talk_active` covers both computer conversation and PCM sending.
 `h264` contains integer `frames`, `access_units`, `audio_frames` and a
 `cframe_pack` counter dictionary. Frames count complete CPackets after
 keyframe gating; `audio_frames` counts frames passed to the optional audio

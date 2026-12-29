@@ -12,7 +12,7 @@ distinguished below.
 
 | Device | App | Validation | Confirmed features and evidence |
 | --- | --- | --- | --- |
-| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | [LAN stream probe](#tantos-lan-stream-probe), standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, shared-preview speech/reply, archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
+| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | [LAN stream probe](#tantos-lan-stream-probe), standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, [PCM during video-only RTSP](#tantos-pcm-during-video-only-rtsp), [shared-preview speech/reply](#tantos-lan-talk-speech-and-reply), archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
 | Intelbras Allo wT7, revision not specified | Allo Plus | Community tested on hardware | [Home Assistant with quii-helper 1.1.0](#wt7-live-view-and-snapshots) produced JPEGs while idle and during HLS playback. Live view resumed after idle release. Audio was not tested. |
 | Intelbras Allo wT7, reported model `IDS9478AW` | Allo Plus | Community verified through an integration | LAN snapshots and RTSP via quii-helper in [homeassistant-allo-wt7](#ids9478aw-home-assistant-integration). See the integration-specific workarounds below. |
@@ -260,6 +260,26 @@ On replay, limiting FFmpeg's `-analyzeduration` to 1.5 s reproduced
 `dimensions not set` on the video output. Keyframes were 2.5 s apart.
 Leaving the analysis duration at its default worked.
 
+### Tantos PCM During Video-Only RTSP
+
+On 2026-12-29, the maintainer tested the development version of
+[`session.start_talk_sender()`](docs/audio.md#send-pcm-during-rtsp-experimental)
+on Raspberry Pi ARM64, panel 2, stream 1 (`high`). The owner heard the
+entire speech sample clearly, without interruptions.
+
+| Check | Observed result |
+| --- | --- |
+| Outgoing audio | 178 blocks of 40 ms (7.12 s), G.711 A-law at 8000 Hz mono. Application PCM only, no local microphone or playback device. |
+| Connections | One LAN preview and one generic talk connection (`65535`). No second preview. |
+| Video continuity | The preview produced 146 video access units during transmission. The same FFmpeg viewer decoded 1888x1080 H.264 before and after talk, with no RTSP audio track. |
+| Shutdown | Closing the sender left video running. Closing the preview released the RTSP port. |
+
+Only the separate cloud bootstrap needed a temporary TLS verification
+exception. The sender used the in-memory credentials over LAN. No door
+command was sent. This test verified `audio=False` on the **RTSP output**;
+it did not establish that the camera sent no audio packets. A preview with
+no incoming audio frames is covered offline. This was not a wT7 or Vimar test.
+
 ### Tantos LAN Talk: Speech And Reply
 
 On 2026-10-29, the owner confirmed intelligible speech in both directions on
@@ -466,6 +486,7 @@ evidence. Playback with the camera's WAN blocked remains unverified.
 | Tantos saved-key recheck on physical Pi, 2026-10-25 | The original saved key still worked after 55 h 13 m without renewal. A 10-second LAN TCP capture yielded 141 H.264 frames at 960x576 / 20 fps; FFmpeg decoded them without errors. The process guard allowed only camera TCP and blocked cloud/HTTP and external DNS. | An indefinite key lifetime, reboot/rotation persistence, camera-WAN isolation, or Vimar key lifetime. |
 | Tantos key replacement, 2026-10-29 | A fresh key restored LAN video/audio while the original key still failed; encoded authCode was unchanged. Independent saved-key RTSP reconnect succeeded without client cloud requests. | A fixed TTL, reason for the key change, reboot persistence, or camera-WAN isolation. |
 | Tantos shared-preview talk on physical Pi, 2026-10-29 | PR #19 `679ef71`: file-backed speech source and reply recorder; owner confirmed intelligibility both ways on panel 2. No incoming talk-queue drops; video continued after talk stop, then workers/sockets closed. | A physical PC microphone/headphones backend, overlapping-speech quality, echo cancellation, long-run soak, or Vimar talk. |
+| Tantos application PCM on Raspberry Pi ARM64, 2026-12-29 | [Panel 2, high, video-only RTSP](#tantos-pcm-during-video-only-rtsp): the owner heard clear speech without interruptions. The same preview kept serving video. | Absence of incoming audio frames, other codecs, live microphone latency, wT7 or Vimar playback. |
 | Vimar K40955 community report, 2026-10-25 | The owner confirmed `lan_rtsp` video in [issue #5](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080), after troubleshooting cloud bootstrap. | Independent maintainer testing, strict cloud TLS validation, JPEG/MP4, door control, call history, two-way audio, or other firmware. |
 | Intelbras Allo wT7 `IDS9478AW` community integration, reviewed 2026-11-02 | [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7) uses quii-helper for LAN snapshots/RTSP, with additional audio/geometry workarounds. | The current unmodified package, high-level talk/door APIs, a generic local ring subscription, or all wT7 variants. |
 | Physical Intelbras Allo wT7, community test, 2026-12-29 | [Integration 0.7.3 with PR #35 and quii-helper 1.1.0](#wt7-live-view-and-snapshots): idle and concurrent JPEGs, uninterrupted HLS and restart after idle release. | A specific hardware revision, unmodified integration releases, audio, talk-back, ringing or door control. |
