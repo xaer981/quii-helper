@@ -13,6 +13,18 @@ conversation APIs are [experimental](stability.md#experimental-interfaces).
 | Send PCM from your application | [`talk()`](#lan-talk-experimental) | A preview and a talk connection. |
 | Talk from a computer | [`converse()` or `session.start_talk()`](#computer-conversation-experimental) | Microphone and speaker. Use the session method to reuse RTSP preview. |
 
+## Incoming Channel Count
+
+Some devices send G.711 audio but report `channels=0`. For **G.711 A-law or
+mu-law at 8000 Hz only**, quii-helper treats that value as mono. This applies
+to RTSP, live and archived MP4, receive-only audio and incoming talk audio.
+No device profile or setting is required. The rule does not create sound
+when no audio frames arrive, downmix stereo or change the outgoing talk format.
+
+Use `frame.effective_channels` for playback and `frame.channels` to inspect
+the original header. For example, `channels=0 effective_channels=1` means
+the device did not specify the count and the library inferred mono.
+
 ## Receive-Only Audio (Experimental)
 
 Tantos G.711 A-law reception
@@ -34,7 +46,7 @@ saved = CameraStreamCredentials.load("data/stream_credentials.json")
 camera = Camera(config=saved.lan_config(load_config()))
 with camera.listen_audio() as audio:
     frame = audio.recv_frame(timeout=5.0)
-    print(frame.codec_name, frame.sample_rate, frame.channels, len(frame.data))
+    print(frame.codec_name, frame.sample_rate, frame.effective_channels)
 ```
 
 | Handle / field | Meaning |
@@ -44,6 +56,8 @@ with camera.listen_audio() as audio:
 | `frame.data` | Encoded audio bytes without the CPacket header, **not necessarily PCM or a WAV file**. Hidden from the frame's representation. |
 | `frame.codec`, `frame.codec_name` | Original codec id; verified names are `4=g711_alaw`, `5=g711_mulaw`, `9=pcm`. Other ids remain `codec_N`; no decoding is attempted. |
 | `frame.sample_rate`, `frame.channels` | Values reported by each frame; a stream may change format. |
+| `frame.effective_channels` | Channel count after the [mono compatibility rule](#incoming-channel-count). |
+| `frame.is_g711_8khz_mono` | Whether the frame matches the G.711 format supported by RTSP, recording and talk. |
 | `frame.frame_stamp`, `frame.milliseconds` | Raw packed device-local calendar and its millisecond component, **not a Unix timestamp**. No timezone conversion is guessed. |
 
 `TimeoutError` means no complete audio arrived within the deadline. The

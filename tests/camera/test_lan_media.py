@@ -502,15 +502,17 @@ def test_snapshot_bytes_rejects_bad_timeouts_or_missing_idr(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("audio", [False, True])
+@pytest.mark.parametrize("audio,channels", [(False, 1), (True, 1), (True, 0)])
 def test_mp4_uses_one_preview_and_keeps_playing_to_rtsp_viewer(
-    tmp_path, monkeypatch, encoded_frame, audio
+    tmp_path, monkeypatch, encoded_frame, audio, channels
 ):
     release = threading.Event()
     video = _cpacket(
         encoded_frame, fps_raw=80, width=64, height=48, frame_stamp=0x6AA12345
     )
-    sound = audio_cpacket((b"\xaa" * 4 + b"\x2a" * 4) * 40, ms=0)
+    sound = audio_cpacket(
+        (b"\xaa" * 4 + b"\x2a" * 4) * 40, ms=0, channels=channels
+    )
     packets = [media(video + sound) for _ in range(20)]
     with local_camera(packets, before_media=release) as (port, closed):
         camera = camera_for(port, tmp_path)
@@ -752,10 +754,16 @@ def test_real_tcp_to_jpeg_and_mp4_preserves_source_fps(
 
 
 @pytest.mark.parametrize(
-    "codec,method", [(4, "save_video"), (5, "record"), (4, "capture")]
+    "codec,method,channels",
+    [
+        (4, "save_video", 1),
+        (5, "record", 1),
+        (4, "capture", 1),
+        (5, "save_video", 0),
+    ],
 )
 def test_mp4_automatically_muxes_audio_without_shortening_video(
-    tmp_path, encoded_frame, codec, method
+    tmp_path, encoded_frame, codec, method, channels
 ):
     stamp = 0x6AA12345
     packets = [media(audio_cpacket(b"before-keyframe", codec=codec, ms=0))]
@@ -778,6 +786,7 @@ def test_mp4_automatically_muxes_audio_without_shortening_video(
                         audio_cpacket(
                             (b"\xaa" * 4 + b"\x2a" * 4) * 40,
                             codec=codec,
+                            channels=channels,
                             ms=200 + audio_index * 40,
                         )
                     )

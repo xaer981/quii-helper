@@ -59,17 +59,45 @@ def test_encoded_payload_and_device_timestamp_are_preserved(codec, name):
     assert frame.codec_name == name
     assert frame.frame_stamp == 0x6AA12345
     assert frame.milliseconds == 321
-    assert frame.sample_rate == 8000 and frame.channels == 1
+    assert frame.sample_rate == 8000
+    assert frame.channels == frame.effective_channels == 1
     assert "private-audio-content" not in repr(frame)
 
 
+@pytest.mark.parametrize("codec", [4, 5])
+def test_g711_zero_channels_preserves_the_header_and_payload(codec):
+    packet = audio_cpacket(b"encoded", codec=codec, channels=0)
+    parsed = parse_quii_media_frame_at(packet, 0)
+    frame = CameraAudioFrame.from_cpacket(parsed)
+    assert frame.channels == parsed["channels"] == packet[15] == 0
+    assert frame.effective_channels == 1
+    assert frame.data == b"encoded"
+    assert frame.codec == codec and frame.sample_rate == 8000
+    assert frame.frame_stamp == 0x6AA12345 and frame.milliseconds == 321
+
+
 @pytest.mark.parametrize(
-    "kwargs", [{"sample_rate": 0}, {"channels": 0}, {"ms": 1000}]
+    "kwargs",
+    [
+        {"sample_rate": 0},
+        {"channels": 0, "sample_rate": 0},
+        {"channels": 0, "sample_rate": 16000},
+        {"channels": 0, "codec": 9},
+        {"channels": 0, "codec": 99},
+        {"channels": 0, "ms": 1000},
+        {"ms": 1000},
+    ],
 )
 def test_invalid_audio_metadata_is_rejected(kwargs):
     frame = parse_quii_media_frame_at(audio_cpacket(**kwargs), 0)
     with pytest.raises(ValueError):
         CameraAudioFrame.from_cpacket(frame)
+
+
+def test_negative_channel_count_is_not_an_unspecified_wire_value():
+    frame = parse_quii_media_frame_at(audio_cpacket(), 0)
+    with pytest.raises(ValueError):
+        CameraAudioFrame.from_cpacket({**frame, "channels": -1})
 
 
 def test_video_frame_cannot_be_mistaken_for_audio():

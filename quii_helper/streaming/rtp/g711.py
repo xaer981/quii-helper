@@ -27,11 +27,7 @@ class G711Format:
     @classmethod
     def from_frame(cls, frame: CameraAudioFrame) -> "G711Format":
         """Reject unsupported formats instead of publishing mislabeled audio."""
-        if (
-            frame.codec not in {4, 5}
-            or frame.sample_rate != 8000
-            or frame.channels != 1
-        ):
+        if not frame.is_g711_8khz_mono:
             raise ValueError(
                 "RTSP audio requires G.711 A-law or mu-law, 8000 Hz, mono"
             )

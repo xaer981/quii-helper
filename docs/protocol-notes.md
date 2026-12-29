@@ -173,7 +173,19 @@ The following `liblive_player.so` functions were read via GhidraMCP on
 | `007dcf48` | `FrameGetFreq`: little-endian sample rate at offset `0x10`, not video width. |
 | `007dce28`, `007dcd20`, `007dc508` | Milliseconds at `0x0c`; the word at `0x08` is a packed device-local calendar, not Unix time. Native conversion uses local-time `mktime`. |
 | `0043d128` | E3 audio generation; codec ids `4=G.711 A-law`, `5=G.711 mu-law`, `9=PCM`. This identifies payloads; it does not establish a device's negotiated codec. |
-| `00548f38` | Decoder selection depends on each frame's codec/frequency/channels; do not fix the format globally. |
+| `00548f38` | `IAudioCodec::CheckCodec` compares codec, frequency and channels on the codec path. Direct G.711 playback takes a different path. |
+
+For G.711 playback, vHome and vEye Pro 1.9.4.0.2 copy the 20-byte header
+unchanged. `IAudioPlay::Play` (`0043f534` / `0044f92c`) buffers the payload
+by codec, and `OnDecode` (`0043fc2c` / `00450024`) selects PCMA or PCMU
+without rejecting a zero channel count. Their Android output is 8000 Hz
+mono PCM16. Allo Plus 2.4.77.17 has the same channel offset
+(`FrameGetChnNum`, `0081055c`) and output configuration, but its inner
+`Play` and `OnDecode` branches could not be verified statically.
+
+This is evidence for a [limited compatibility rule](audio.md#incoming-channel-count),
+not a protocol definition of zero as mono. Only E3 codec 4 or 5 at 8000 Hz
+gets this fallback. The raw header, payload and timestamps remain unchanged.
 
 The shared parsers report zero video dimensions/FPS for audio and expose
 `sample_rate`, `channels`, and `frame_ms` instead. Video interpretation and

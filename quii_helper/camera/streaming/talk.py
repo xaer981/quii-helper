@@ -305,9 +305,7 @@ class CameraTalkSession:
             if self._stopped.is_set():
                 return
             if (
-                audio.codec not in (4, 5)
-                or audio.sample_rate != 8000
-                or audio.channels != 1
+                not audio.is_g711_8khz_mono
                 or len(audio.data) > MAX_AUDIO_FRAME_BYTES
             ):
                 raise QuiiConnectionError(

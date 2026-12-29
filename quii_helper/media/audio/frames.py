@@ -12,7 +12,7 @@ class CameraAudioFrame:
         data: Audio payload without the 20-byte CPacket header.
         codec: Native codec id; unknown ids are preserved, not guessed.
         sample_rate: Sample rate in Hz reported by the camera.
-        channels: Channel count reported by the camera.
+        channels: Raw channel count. Use effective_channels for playback.
         frame_stamp: Raw packed device-local calendar value, NOT Unix time.
         milliseconds: Millisecond component of the device timestamp.
     """
@@ -31,6 +31,20 @@ class CameraAudioFrame:
             self.codec, f"codec_{self.codec}"
         )
 
+    @property
+    def is_g711_8khz_mono(self) -> bool:
+        """Match the 8 kHz G.711 profile, including an unspecified count."""
+        return (
+            self.codec in (4, 5)
+            and self.sample_rate == 8000
+            and self.channels in (0, 1)
+        )
+
+    @property
+    def effective_channels(self) -> int:
+        """Use mono for 8 kHz G.711 when the header reports zero channels."""
+        return 1 if self.is_g711_8khz_mono else self.channels
+
     @classmethod
     def from_cpacket(cls, frame: dict[str, Any]) -> "CameraAudioFrame":
         """Convert a complete parsed E3 frame; reject unusable audio metadata.
@@ -43,11 +57,9 @@ class CameraAudioFrame:
         """
         if frame["frame_tag"] != 0xE3:
             raise ValueError("expected an E3 audio frame")
-        if frame["sample_rate"] <= 0 or frame["channels"] <= 0:
-            raise ValueError("audio sample rate and channels must be positive")
         if not 0 <= frame["frame_ms"] < 1000:
             raise ValueError("audio milliseconds must be between 0 and 999")
-        return cls(
+        audio = cls(
             data=frame["bitstream"],
             codec=frame["codec"],
             sample_rate=frame["sample_rate"],
@@ -55,3 +67,6 @@ class CameraAudioFrame:
             frame_stamp=frame["frame_stamp"],
             milliseconds=frame["frame_ms"],
         )
+        if audio.sample_rate <= 0 or audio.effective_channels <= 0:
+            raise ValueError("audio sample rate and channels must be positive")
+        return audio

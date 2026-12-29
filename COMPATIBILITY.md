@@ -92,9 +92,11 @@ Cloud credentials are obtained by that integration's own client.
 This is integration-level evidence, not proof that an unmodified current
 quii-helper installation supports all those functions on the device:
 
-- The bridge patches audio headers with channel count 0 to mono before using
-  the library and corrects the reported anamorphic image geometry externally.
-  Neither workaround is part of quii-helper.
+- The tested bridge patches zero channel counts to mono and corrects
+  anamorphic image geometry externally. The library now handles
+  [zero channels for 8000 Hz G.711](docs/audio.md#incoming-channel-count)
+  directly. This narrower rule has synthetic coverage, not a physical wT7
+  test without the bridge patch. Image correction remains external.
 - Door control and archive-polling ring detection use the integration's own
   CGI client. Its talk-back uses a separate implementation built on low-level
   helpers, not `Camera.talk()` / `session.start_talk()`.
@@ -167,6 +169,24 @@ with `audio=True`, `buffer_seconds=10` and `reconnect=False`.
 The requested history is an upper bound: a clip starts at the first available
 keyframe in that window. This test did not assess speech quality or lip sync.
 Only the separate cloud bootstrap needed a temporary TLS verification exception.
+
+On 2026-12-29, a Raspberry Pi ARM64 recheck on panel 2 (`high`) covered
+the [G.711 channel-count rule](docs/audio.md#incoming-channel-count):
+
+- **Live Tantos (`channels=1`).** The RTSP client received 450 G.711 A-law
+  packets in 18 seconds (8 kHz mono) with no RTP sequence or timestamp gaps.
+  Two MP4 clips (12.2 s and 10.7 s) decoded without errors, with 1888x1080
+  H.264 video and non-silent mono AAC at 8 kHz. Only the separate cloud
+  bootstraps used a temporary TLS verification exception.
+- **Local replay (`channels=0`).** We re-encoded the recorded audio as G.711
+  A-law and set the input channel count to zero. FFmpeg decoded both RTSP
+  tracks. All 48,000 audio bytes received over six seconds matched the
+  replay input. This was not a live zero-channel report from Tantos or a
+  physical wT7 test.
+
+On replay, limiting FFmpeg's `-analyzeduration` to 1.5 s reproduced
+`dimensions not set` on the video output. Keyframes were 2.5 s apart.
+Leaving the analysis duration at its default worked.
 
 ### Tantos LAN Talk: Speech And Reply
 

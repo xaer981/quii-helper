@@ -40,7 +40,9 @@ def video_packet(data, *, ms=0, codec=1, marker=0xE1, fps_raw=80, width=64):
     )
 
 
-def audio_packet(data=b"\xd5" * 320, *, ms=100, codec=4):
+def audio_packet(
+    data=b"\xd5" * 320, *, ms=100, codec=4, channels=1, rate=8000
+):
     return (
         struct.pack(
             "<4sIIHBBHH",
@@ -49,12 +51,24 @@ def audio_packet(data=b"\xd5" * 320, *, ms=100, codec=4):
             STAMP,
             ms,
             codec,
-            1,
-            8000,
+            channels,
+            rate,
             0,
         )
         + data
     )
+
+
+@pytest.mark.parametrize("codec", [4, 5])
+def test_archive_keeps_g711_samples_across_zero_and_explicit_mono(codec):
+    source = ArchiveMedia("video", 4096)
+    source.feed(video_packet(b"\0\0\1\x65keyframe"))
+    first = audio_packet(b"a" * 320, codec=codec, channels=0, ms=0)
+    source.feed(first[:15])
+    source.feed(first[15:] + audio_packet(b"b" * 320, codec=codec, ms=40))
+    assert source.audio.codec == codec
+    assert source.audio.data == b"a" * 320 + b"b" * 320
+    assert not source.audio.skipped_reason
 
 
 @pytest.fixture(params=["baseline", "high"], scope="module")
@@ -106,14 +120,14 @@ def units(request):
     return list(map(bytes, result))
 
 
-def collected(units, *, audio=False):
+def collected(units, *, audio=False, channels=1):
     result = ArchiveMedia("video", 1024 * 1024)
     for i, (data, stamp) in enumerate(zip(units, (0, 50, 250, 350))):
         packet = video_packet(data, ms=stamp, marker=0xE1 if i == 0 else 0xE0)
         for offset in range(0, len(packet), 7):
             result.feed(packet[offset : offset + 7])
         if i == 0 and audio:
-            result.feed(audio_packet())
+            result.feed(audio_packet(channels=channels))
     result.finish()
     return result
 
@@ -231,11 +245,11 @@ def test_real_duplicate_timestamp_export_keeps_frames_and_timeline(
     assert not list((tmp_path / "scratch").iterdir())
 
 
-@pytest.mark.parametrize("audio", [False, True])
+@pytest.mark.parametrize("audio,channels", [(False, 1), (True, 1), (True, 0)])
 def test_real_export_preserves_vfr_frame_count_timestamps_and_supported_audio(
-    tmp_path, units, audio
+    tmp_path, units, audio, channels
 ):
-    source = collected(units, audio=audio)
+    source = collected(units, audio=audio, channels=channels)
     scratch = tmp_path / "scratch"
     result = video_module.render_archive_mp4(
         source,
@@ -278,6 +292,8 @@ def test_real_export_preserves_vfr_frame_count_timestamps_and_supported_audio(
     assert len(streams) == (2 if audio else 1)
     if audio:
         assert streams[1]["codec_name"] == "aac"
+        assert streams[1]["channels"] == 1
+        assert streams[1]["sample_rate"] == "8000"
     decoded = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(target), "-f", "null", "-"],
         capture_output=True,
@@ -464,6 +480,9 @@ def test_complete_oversized_output_is_rejected_not_size_truncated(
     [
         video_packet(b"\0\0\1\x65body", codec=2),
         audio_packet(codec=9),
+        audio_packet(codec=9, channels=0),
+        audio_packet(channels=0, rate=16000),
+        audio_packet(channels=2),
         video_packet(b"\0\0\1\x65body", ms=1000),
         video_packet(b"\0\0\1\x65body", ms=50, width=128),
         cpacket(),

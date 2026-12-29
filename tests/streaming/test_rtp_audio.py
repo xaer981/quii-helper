@@ -12,20 +12,28 @@ from quii_helper.streaming.rtp.g711 import G711Format, packetize_g711
 STAMP = (26 << 26) | (10 << 22) | (26 << 17) | (12 << 12)
 
 
-def audio_frame(codec=4, data=b"x" * 320, milliseconds=0):
-    return CameraAudioFrame(data, codec, 8000, 1, STAMP, milliseconds)
+def audio_frame(codec=4, data=b"x" * 320, milliseconds=0, *, channels=1):
+    return CameraAudioFrame(data, codec, 8000, channels, STAMP, milliseconds)
 
 
 @pytest.mark.parametrize(
     "codec,payload,encoding", [(4, 8, "PCMA"), (5, 0, "PCMU")]
 )
-def test_g711_format(codec, payload, encoding):
-    profile = G711Format.from_frame(audio_frame(codec))
+@pytest.mark.parametrize("channels", [0, 1])
+def test_g711_format(codec, payload, encoding, channels):
+    profile = G711Format.from_frame(audio_frame(codec, channels=channels))
     assert profile.payload_type == payload and profile.encoding == encoding
 
 
 @pytest.mark.parametrize(
-    "overrides", [{"codec": 9}, {"sample_rate": 16000}, {"channels": 2}]
+    "overrides",
+    [
+        {"codec": 9},
+        {"sample_rate": 16000},
+        {"channels": 2},
+        {"codec": 9, "channels": 0},
+        {"sample_rate": 16000, "channels": 0},
+    ],
 )
 def test_unknown_or_incompatible_formats_are_not_mislabeled(overrides):
     with pytest.raises(ValueError, match="RTSP audio requires"):

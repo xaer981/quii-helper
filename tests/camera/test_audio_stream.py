@@ -92,8 +92,11 @@ def test_missing_lan_key_fails_without_connecting():
         Camera(config=config(stream_key="")).listen_audio()
 
 
-def test_fragmented_audio_mixed_with_video_preserves_order_and_format_changes():
-    first = audio_cpacket(b"first")
+@pytest.mark.parametrize("channels", [0, 1])
+def test_fragmented_audio_mixed_with_video_preserves_order_and_format_changes(
+    channels,
+):
+    first = audio_cpacket(b"first", channels=channels)
     second = audio_cpacket(b"second", codec=5, sample_rate=16000, channels=2)
     session = FakeSession(
         message(b"command", kind=1),
@@ -106,8 +109,11 @@ def test_fragmented_audio_mixed_with_video_preserves_order_and_format_changes():
         reads = session.reads
         b = stream.recv_frame()
         assert a.data == b"first" and a.codec == 4
+        assert a.channels == channels and a.effective_channels == 1
         assert b.data == b"second" and b.codec == 5
-        assert b.sample_rate == 16000 and b.channels == 2
+        assert (
+            b.sample_rate == 16000 and b.channels == b.effective_channels == 2
+        )
         assert session.reads == reads
     assert session.closed
 
@@ -145,7 +151,7 @@ def test_continuous_video_does_not_extend_audio_timeout():
 
 
 @pytest.mark.parametrize(
-    "kwargs", [{"sample_rate": 0}, {"channels": 0}, {"ms": 1000}]
+    "kwargs", [{"sample_rate": 0}, {"codec": 9, "channels": 0}, {"ms": 1000}]
 )
 def test_invalid_metadata_closes_instead_of_returning_unusable_audio(kwargs):
     session = FakeSession(message(audio_cpacket(**kwargs)))
@@ -254,7 +260,12 @@ def test_example_uses_saved_credentials_and_prints_only_metadata(
     from examples import listen_audio
 
     stream = CameraAudioStream(
-        FakeSession(message(audio_cpacket(b"private-speech") * 10))
+        FakeSession(
+            message(
+                audio_cpacket(b"private-speech", channels=0)
+                + audio_cpacket(b"private-speech") * 9
+            )
+        )
     ).open()
     saved = CameraStreamCredentials(
         device_id="test-device", stream_key="S" * 32, auth_code="test-auth"
@@ -279,6 +290,7 @@ def test_example_uses_saved_credentials_and_prints_only_metadata(
     output = capsys.readouterr().out
     assert len(output.splitlines()) == 10
     assert "codec=g711_alaw sample_rate=8000 channels=1" in output
+    assert "channels=0 effective_channels=1" in output
     assert "private-speech" not in output and saved.stream_key not in output
     assert stream._session.closed
 

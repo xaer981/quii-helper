@@ -2,6 +2,13 @@
 
 All notable changes will be documented in this file.
 
+## Unreleased
+
+- Accept a zero channel count as mono for incoming 8000 Hz G.711 A-law and
+  mu-law audio in RTSP, MP4, archive downloads, listening and talk.
+  [Audio frames](docs/audio.md#incoming-channel-count) expose the effective
+  count separately from the original header.
+
 ## 1.1.0 - 2026-12-21
 
 Keep watching RTSP while taking JPEG snapshots and recording MP4 clips. All

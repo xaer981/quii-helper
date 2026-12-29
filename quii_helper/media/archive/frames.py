@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from statistics import median
 from typing import Any
 
+from quii_helper.media.audio.frames import CameraAudioFrame
 from quii_helper.media.audio.recording import AudioRecording
 from quii_helper.media.cpacket import parse_cpacket_header
 from quii_helper.media.cpacket.constants import CPACKET_HEADER_LEN
@@ -119,15 +120,19 @@ class ArchiveMedia:
         if info["frame_tag"] == 0xE3:
             if not self.frames:
                 return
-            if (
-                info["codec"] not in {4, 5}
-                or info.get("sample_rate") != 8000
-                or info.get("channels") != 1
-            ):
+            try:
+                audio = CameraAudioFrame.from_cpacket(
+                    {**info, "bitstream": data}
+                )
+            except ValueError as exc:
+                raise CameraCaptureError(
+                    "invalid archive video audio timing or format"
+                ) from exc
+            if not audio.is_g711_8khz_mono:
                 raise CameraCaptureError(
                     "archive video supports G.711 8000 Hz mono audio only"
                 )
-            self.audio.feed({**info, "bitstream": data})
+            self.audio.feed(audio)
             if self.audio.skipped_reason:
                 raise CameraCaptureError(
                     "invalid archive video audio timing or format"
