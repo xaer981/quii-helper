@@ -32,6 +32,7 @@ mobile app. Contact the vendor cloud explicitly to obtain a key or read call his
 includes RTSP and MP4 audio, local archive listing, documented CLI options and
 versioned JSON files. Separate audio sessions, talk, cloud call history and the
 Python archive download API are [experimental](https://github.com/xaer981/quii-helper/blob/main/docs/stability.md#experimental-interfaces).
+See [who uses QUII Helper](https://github.com/xaer981/quii-helper#used-by) for Home Assistant and Windows examples.
 
 <a id="quick-start-"></a>
 
@@ -298,6 +299,10 @@ and [archive downloads from Python](https://github.com/xaer981/quii-helper/blob/
 - **Vimar K40955 / vEye Pro 1.9.4.0.2:** community-confirmed LAN RTSP;
   observed 352x288 / about 20 FPS, with unresolved audio. No blanket
   high-resolution/talk claim.
+- **Vimar K40960 and K42955 / VIEW Door:** community integrations report
+  live video. [K42955 results](https://github.com/xaer981/quii-helper/blob/main/COMPATIBILITY.md#vimar-view-door) vary by firmware and integration.
+- **VIDOS M11W-X / VIDOS X:** one owner confirmed local RTSP video with
+  G.711 audio through Home Assistant.
 - **Intelbras Allo wT7 / Allo Plus:** community reports for IDS9478AW and
   IDS94B1W, with different operation coverage. Archive JPEG downloads on
   IDS94B1W use explicit `protocol="pipelined"` and additional credentials.
@@ -307,6 +312,24 @@ The header `Server: Qualvision -HTTPServer` and TCP port `34567` can help
 identify related devices, but do not prove support. A working video stream
 does not establish support for door control, talk or call history.
 Physical computer duplex quality and Vimar audio/talk remain unverified.
+
+## Used By
+
+These community integrations use QUII Helper. Follow each project's setup
+guide: some handle login themselves or require a specific package version.
+
+| Device | Home Assistant integrations |
+| --- | --- |
+| Intelbras Allo wT7 | [homeassistant-allo-wt7](https://github.com/fdaneluzzi/homeassistant-allo-wt7) |
+| VIDOS M11W-X | [ha-qvcloud](https://github.com/bartekc7/ha-qvcloud) |
+| Vimar K40960 | [vimar-viewdoor-ha](https://github.com/skibuddy67/vimar-viewdoor-ha) |
+| Vimar K42955 | [vimar-viewdoor-ha](https://github.com/skibuddy67/vimar-viewdoor-ha), [vimar-viewdoor](https://github.com/zepedropaixao/vimar-viewdoor), [ha-vimar-viewdoor](https://github.com/italo1983/ha-vimar-viewdoor) |
+
+**Windows:** [Allo wT7 Viewer](https://github.com/LeonardodeSouzaFonseca/monitoramento-da-camera-do-Videoporteiro-Allo-wT7)
+uses the package for live video without Home Assistant.
+
+**Related project:** [ha-intelbras-allo](https://github.com/FidelisClayton/ha-intelbras-allo/blob/main/THIRD_PARTY_NOTICES.md)
+adapted parts of the protocol in Go rather than using the Python package.
 
 <a id="documentation-"></a>
 
