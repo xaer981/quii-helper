@@ -229,16 +229,21 @@ def test_talk_is_not_opened_until_delayed_preview_audio_arrives():
     assert_closed(talk, backend)
 
 
-def test_preview_audio_is_ready_before_talk_open_and_first_frame_is_retained():
+@pytest.mark.parametrize("channels", [0, 1])
+def test_preview_audio_is_ready_before_talk_open_and_first_frame_is_retained(
+    channels,
+):
     backend = FakeTalk()
     backend.open = Mock(wraps=backend.open)
     backend.preview = FakePreview(
-        [_cpacket(b"video"), audio_cpacket(b"first")]
+        [_cpacket(b"video"), audio_cpacket(b"first", channels=channels)]
     )
     with make_talk(backend) as talk:
         backend.open.assert_called_once_with()
         assert backend.preview.opened
-        assert talk.recv_frame().data == b"first"
+        first = talk.recv_frame()
+        assert first.data == b"first"
+        assert first.channels == channels and first.effective_channels == 1
         assert talk.open() is talk
         backend.open.assert_called_once_with()
     assert_closed(talk, backend)

@@ -25,12 +25,13 @@ def audio(ms=0, **kwargs):
     return parse_quii_media_frame_at(audio_cpacket(ms=ms, **kwargs), 0)
 
 
-def test_recording_ignores_audio_before_video_and_uses_sample_clock():
+@pytest.mark.parametrize("channels", [0, 1])
+def test_recording_ignores_audio_before_video_and_uses_sample_clock(channels):
     recording = AudioRecording()
     recording.feed(audio(data=b"before", ms=0))
     assert not recording.data
     recording.start_video(video(100))
-    recording.feed(audio(data=b"a" * 320, ms=140))
+    recording.feed(audio(data=b"a" * 320, ms=140, channels=channels))
     recording.feed(audio(data=b"b" * 320, ms=227))
     assert recording.data == b"a" * 320 + b"b" * 320
     assert recording.offset_seconds == pytest.approx(0.04)
@@ -53,6 +54,8 @@ def test_audio_leading_video_is_trimmed_across_multiple_packets():
     "kwargs",
     [
         {"codec": 9},
+        {"codec": 9, "channels": 0},
+        {"sample_rate": 16000, "channels": 0},
         {"sample_rate": 0},
         {"sample_rate": 16000},
         {"channels": 2},

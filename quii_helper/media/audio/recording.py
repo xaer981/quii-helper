@@ -39,11 +39,7 @@ class AudioRecording:
                 if isinstance(frame, CameraAudioFrame)
                 else CameraAudioFrame.from_cpacket(frame)
             )
-            if (
-                audio.codec not in {4, 5}
-                or audio.sample_rate != 8000
-                or audio.channels != 1
-            ):
+            if not audio.is_g711_8khz_mono:
                 raise ValueError("requires G.711 A-law/mu-law, 8000 Hz mono")
             if self.codec is not None and audio.codec != self.codec:
                 raise ValueError("audio format changed during recording")

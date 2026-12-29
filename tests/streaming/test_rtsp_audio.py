@@ -39,11 +39,18 @@ def ready(server):
 
 @pytest.mark.parametrize("transport", ["tcp", "udp"])
 @pytest.mark.parametrize(
+    "codec,channels,encoding,payload_type",
+    [(4, 1, "PCMA", 8), (5, 0, "PCMU", 0)],
+)
+@pytest.mark.parametrize(
     "path", ["/live", "/live/", "/", "nested/camera/", "/Mixed/Camera/"]
 )
-def test_both_tracks_keep_independent_transport_and_payloads(transport, path):
+def test_both_tracks_keep_independent_transport_and_payloads(
+    transport, path, codec, channels, encoding, payload_type
+):
     with RtspH264Server(port=0, path=path, audio=True) as server:
-        ready(server)
+        server.publish(IDR)
+        server.publish_audio(audio_frame(codec, channels=channels))
         with socket.create_connection(
             ("127.0.0.1", server.port), timeout=2
         ) as sock:
@@ -61,10 +68,9 @@ def test_both_tracks_keep_independent_transport_and_payloads(transport, path):
                     sock, reader, "DESCRIBE", server.url, 1
                 )
                 assert b"200" in status
-                assert b"m=audio 0 RTP/AVP 8" in sdp
-                assert (
-                    b"PCMA/8000/1" in sdp and b"sprop-parameter-sets=" in sdp
-                )
+                assert f"m=audio 0 RTP/AVP {payload_type}".encode() in sdp
+                assert f"{encoding}/8000/1".encode() in sdp
+                assert b"sprop-parameter-sets=" in sdp
                 controls = [
                     line.removeprefix("a=control:")
                     for line in sdp.decode().splitlines()
@@ -93,7 +99,7 @@ def test_both_tracks_keep_independent_transport_and_payloads(transport, path):
                 assert b"200" in status and "rtp-info" not in headers
                 server.publish(IDR)
                 server.publish_audio(
-                    audio_frame(data=b"a" * 320, milliseconds=40)
+                    audio_frame(codec, b"a" * 320, 40, channels=channels)
                 )
                 if transport == "tcp":
                     packets = {}
@@ -108,7 +114,7 @@ def test_both_tracks_keep_independent_transport_and_payloads(transport, path):
                     video_packets = [video.recv(2048) for _ in range(3)]
                     audio_packets = [audio.recv(2048)]
                 assert all(p[1] & 127 == 96 for p in video_packets)
-                assert audio_packets[0][1] & 127 == 8
+                assert audio_packets[0][1] & 127 == payload_type
                 assert audio_packets[0][12:] == b"a" * 320
                 assert video_packets[0][8:12] != audio_packets[0][8:12]
                 request(sock, reader, "TEARDOWN", server.url, 5)

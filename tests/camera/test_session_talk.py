@@ -54,7 +54,7 @@ class Preview(FakePreview):
 
 
 @contextmanager
-def running_preview(monkeypatch, *, audio=False, feed_audio=True):
+def running_preview(monkeypatch, *, audio=False, feed_audio=True, channels=1):
     preview, devices, backends = Preview(), [], []
     camera = Camera(config=config())
     create_preview = Mock(return_value=preview)
@@ -86,7 +86,7 @@ def running_preview(monkeypatch, *, audio=False, feed_audio=True):
             struct.pack_into("<I", video, 8, 0x6AA12345)
             payload = bytes(video)
             if feed_audio:
-                payload += audio_cpacket(b"\xd5" * 320)
+                payload += audio_cpacket(b"\xd5" * 320, channels=channels)
             preview.push(payload)
 
     feeder = threading.Thread(target=feed)
@@ -107,10 +107,11 @@ def running_preview(monkeypatch, *, audio=False, feed_audio=True):
 
 
 @pytest.mark.parametrize("audio", [False, True])
+@pytest.mark.parametrize("channels", [0, 1])
 def test_rtsp_and_conversation_share_one_preview_and_one_frame_packer(
-    monkeypatch, audio
+    monkeypatch, audio, channels
 ):
-    with running_preview(monkeypatch, audio=audio) as (
+    with running_preview(monkeypatch, audio=audio, channels=channels) as (
         stream,
         preview,
         backends,

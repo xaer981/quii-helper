@@ -298,8 +298,9 @@ duration is inferred from its reported FPS, or previous positive frame intervals
 when FPS is absent. Equal timestamps are accepted without dropping frames;
 the MP4 muxer may separate them by one container tick. If all timestamps are
 equal and FPS is unknown, export fails rather than inventing a duration.
-Supported G.711 A-law/mu-law, 8000 Hz mono audio is converted to
-AAC; clips without audio remain video-only. Unsupported codecs (including
+G.711 A-law/mu-law, 8000 Hz mono audio is converted to AAC, including
+[frames that report zero channels](audio.md#incoming-channel-count).
+Clips without audio remain video-only. Unsupported codecs (including
 H.265/AAC input), backwards timestamps or gaps over 30 seconds, or parameter-set and
 resolution changes fail explicitly instead of returning a misleading clip.
 The retained video-frame count is capped at 65,536 and each access unit at

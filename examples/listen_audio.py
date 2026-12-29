@@ -23,6 +23,7 @@ def main() -> None:
                 print(
                     f"frame={index} codec={frame.codec_name} "
                     f"sample_rate={frame.sample_rate} channels={frame.channels} "
+                    f"effective_channels={frame.effective_channels} "
                     f"bytes={len(frame.data)} frame_stamp={frame.frame_stamp} "
                     f"milliseconds={frame.milliseconds}"
                 )

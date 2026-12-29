@@ -275,6 +275,8 @@ include available G.711 A-law/mu-law audio at 8000 Hz mono from the **same
 preview connection**. FFmpeg copies H.264 and encodes audio as AAC; no second
 session, microphone or talk command is started. RTSP remains video-only unless
 `audio=True` is explicitly requested. This also applies to `session.save_video()`.
+For this G.711 profile an [unspecified channel count](audio.md#incoming-channel-count)
+is treated as mono.
 
 Audio is anchored to the first retained video frame using native timestamps;
 leading samples are trimmed, a late start gets initial silence, and the tail
@@ -369,6 +371,7 @@ CFrame assembler**; do not open `listen_audio()` as well. `serve_rtsp()` alone
 starts no audio decoding, resampling, microphone, speaker or talk connection;
 those are explicit opt-ins through `session.start_talk()`.
 The library default remains video-only; `quii_helper.main` opts into audio.
+For 8000 Hz G.711, [`channels=0` is accepted as mono](audio.md#incoming-channel-count).
 
 Pass `reconnect=True` in LAN mode to recover after the first
 playable stream. This option is off by default and is not available in
