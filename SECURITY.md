@@ -43,15 +43,17 @@ a scanner and rotate affected credentials after an exposure.
   Treat all diagnostics as private until reviewed.
 - Door commands have physical effects. An acknowledged command is not proof
   of movement; a timeout may leave an unknown outcome. Do not retry blindly.
-- Experimental LAN talk is an active operation that reserves audio resources
-  and can interrupt an intercom call. Explicit `talk()` sends caller-supplied
-  sound; explicit `converse()` additionally activates the computer microphone
-  and playback devices until stopped. Neither records or logs captured PCM.
-  The same opt-in applies to preview `session.start_talk()`; `stop_talk()`
-  releases local audio and talk without stopping video. Duplicate starts are
-  rejected. Audio devices are local to the Python host, not the RTSP viewer.
-  Starting preview/RTSP alone never activates the microphone/talk path. Use headphones: no
-  acoustic echo cancellation is provided.
+- Opening experimental LAN talk reserves audio resources and can interrupt
+  an intercom call **before any sound is sent**. Require an explicit user
+  action, including for [application audio](docs/audio.md#send-pcm-during-rtsp-experimental).
+  `Camera.talk()` and `session.start_talk_sender()` send caller-supplied PCM
+  without opening a microphone. `Camera.converse()` and `session.start_talk()`
+  use audio devices on the Python host, not the RTSP viewer. Use headphones:
+  no acoustic echo cancellation is provided. Talk sessions do not save or
+  log the PCM they transmit.
+- RTSP alone never starts talk. Only one talk mode can use a preview;
+  `session.stop_talk()` releases it without stopping video. Do not retry
+  interrupted speech automatically: the listener may have heard part of it.
 - Cloud history is not a live subscription or a sufficient access-control
   signal by itself. Authentication, freshness/deduplication, and authorization
   policy belong to the embedding application.

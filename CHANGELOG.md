@@ -2,6 +2,30 @@
 
 All notable changes will be documented in this file.
 
+## 1.3.0 - 2026-12-29
+
+Send speech from a server, browser or text-to-speech application while
+watching the same LAN preview. No second preview, local microphone or
+optional audio dependencies are required.
+
+### Application Talk During RTSP (Experimental)
+
+- Call `session.wait_ready()`, then use
+  [`session.start_talk_sender()`](docs/audio.md#send-pcm-during-rtsp-experimental)
+  as a context manager. Pass signed 16-bit little-endian PCM (8 kHz mono)
+  to `CameraTalkSender.send_pcm()` in batches of 1-25 complete 40 ms blocks.
+- The sender opens a separate G.711 talk connection without waiting for
+  incoming audio. Starting talk can interrupt a call. Closing the sender
+  leaves video running. Only one talk mode can use the preview at a time.
+- Preview loss stops the sender. Even if RTSP reconnects, start a new
+  sender explicitly. Interrupted speech is never replayed automatically.
+  See the [Tantos playback check](COMPATIBILITY.md#tantos-pcm-during-video-only-rtsp).
+
+### Upgrading From 1.2.0
+
+No migration is required. Existing `Camera.talk()` and `session.start_talk()`
+work as before. RTSP alone never starts talk or activates a microphone.
+
 ## 1.2.0 - 2026-12-29
 
 Measure what the camera sends over LAN and correct squeezed JPEGs without
