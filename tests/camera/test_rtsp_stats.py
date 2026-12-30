@@ -85,6 +85,12 @@ def test_reading_live_stats_does_not_change_fps_gaps_or_talk(stream):
         # A read must not round the original timestamps used by the next read.
         clock.now = 100.0506
         yield _message(delta)
+        # Rounded ages coincide, but only the second sample is a full gap.
+        for elapsed, expected in ((0.9996, 0), (1.0, 1)):
+            clock.now = 100.0506 + elapsed
+            video = handle.stats["source"]["video"]
+            assert video["last_frame_age_seconds"] == 1.0
+            assert video["gaps"] == expected
         clock.now = 102.0
         stats = handle.stats
         assert stats == handle.stats

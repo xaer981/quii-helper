@@ -69,6 +69,12 @@ def _play(peer, session, viewer, end):
         peer.sendall(_packet(1))
         _until(lambda: _received(other, 1), "second viewer missed A/V")
         _until(lambda: _received(viewer, 1), "first viewer missed A/V")
+        workers = [
+            thread
+            for client in session.server._playing_clients()
+            for thread in (client._thread, client._sender_thread)
+        ]
+        assert len(workers) == 4
     _until(lambda: session.stats["rtsp_clients"] == 1, "viewer retained")
     frames = 1
     while True:
@@ -79,7 +85,7 @@ def _play(peer, session, viewer, end):
             break
         time.sleep(0.04)
     _until(lambda: _received(viewer, frames), "incomplete A/V delivery")
-    return frames + 1  # Includes the initial pair before PLAY.
+    return frames + 1, workers  # Includes the initial pair before PLAY.
 
 
 def _stall_video(peer, session, viewer, retrying, initial):
@@ -90,16 +96,15 @@ def _stall_video(peer, session, viewer, retrying, initial):
     last_audio = start
     saw_gap = False
     while not retrying.wait(0.04):
-        assert time.monotonic() - start < rtsp.LAN_VIDEO_STALL_SECONDS + 4
+        elapsed = time.monotonic() - start
+        assert elapsed < rtsp.LAN_VIDEO_STALL_SECONDS + 4
         if viewer.audio_packets > before:
             last_audio = time.monotonic()
             before = viewer.audio_packets
         source = session.stats["source"]
-        if (
-            source
-            and source["video"]["last_frame_age_seconds"] >= 1
-            and source["audio"]["frames"] > initial
-        ):
+        # The reported age can round up to 1.000 before a full second passes.
+        if elapsed >= 1 and source and source["audio"]["frames"] > initial:
+            assert source["video"]["last_frame_age_seconds"] >= 1
             assert source["video"]["gaps"] >= 1
             assert source["video"]["frames"] == initial
             saw_gap = True
@@ -171,7 +176,7 @@ def _exercise(session, listener, retrying, paused, seconds):
             with closing(soak.Viewer(session.server)) as viewer:
                 duration = window if recovery else min(window, 1)
                 end = min(deadline, time.monotonic() + duration)
-                frames = _play(peer, session, viewer, end)
+                frames, workers = _play(peer, session, viewer, end)
                 _check_counts(session, recovery, previous, frames)
                 # Sample the live assembler before a disconnect resets it.
                 gc.collect()
@@ -200,10 +205,16 @@ def _exercise(session, listener, retrying, paused, seconds):
                     assert extra == 0
                 previous = totals
                 viewer.thread.join(2)
+                assert not viewer.thread.is_alive()
                 assert isinstance(
                     viewer.error,
                     (EOFError, ConnectionResetError, ConnectionAbortedError),
                 ), repr(viewer.error)
+                # PyTracer retains stopped threads and their Windows handles.
+                _until(
+                    lambda: not any(t.is_alive() for t in workers),
+                    "RTSP client workers survived disconnect",
+                )
         if recovery >= 4 and time.monotonic() >= deadline:
             # Cancel during backoff, before a further attempt can begin.
             session.close()
