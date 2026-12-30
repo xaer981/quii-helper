@@ -2,6 +2,12 @@
 
 All notable changes will be documented in this file.
 
+## Unreleased
+
+- [`Camera.probe(seconds=10)`](docs/api.md#lan-stream-probe) returns typed
+  video and audio measurements from a separate, bounded LAN preview.
+  The CLI uses the same measurements; its JSON schema and exit codes are unchanged.
+
 ## 1.3.0 - 2026-12-29
 
 Send speech from a server, browser or text-to-speech application while

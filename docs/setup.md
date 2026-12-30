@@ -130,6 +130,8 @@ Use `probe` when `doctor` passes but you need to know what the camera actually
 sends. **This opens one live LAN preview**, not an offline check. Stop other
 viewers first and avoid active calls: a preview can occupy the panel.
 Use the [same LAN settings](#later-runs-load-and-view-locally) as for RTSP.
+From Python, use [`camera.probe()`](api.md#lan-stream-probe) instead of
+running the command or parsing its output.
 
 ```shell
 quii-helper probe --credentials data/stream_credentials.json
@@ -137,7 +139,7 @@ quii-helper probe --credentials data/stream_credentials.json
 
 By default the command observes 10 seconds after sending play. Change this
 with `--seconds N` (1 to 60 whole seconds). Connection and setup time is extra,
-with an 8-second timeout per startup I/O operation. Omit `--credentials` if
+with a timeout of at most 8 seconds per startup I/O operation. Omit `--credentials` if
 `STREAM_KEY` and `AUTH_CODE` are already configured. There is no retry,
 cloud login, key renewal, RTSP listener, FFmpeg, microphone, talk or door
 command. No media files are created. Ctrl+C closes the connection.

@@ -187,6 +187,29 @@ test or camera-WAN-isolation test is implied by this report.
 
 ### Tantos LAN Stream Probe
 
+#### Python API On Panel 2
+
+On 2026-12-30, a Raspberry Pi ARM64 ran
+[`camera.probe(seconds=10)`](docs/api.md#lan-stream-probe) from a development
+wheel on Tantos Marilyn Wi-Fi s. Both profiles returned `ok`. The first
+frame took over four seconds to arrive, so the rate over the full window
+was lower than the rate between the first and last video frames.
+
+| Profile | H.264 size | Video frames | First / last arrival | Measured FPS | Stream FPS | Audio frames |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| `high` (1) | 1888x1080 | 115 | 4.269 / 9.949 s | 11.50 | 20.07 | 143 |
+| `low` (2) | 640x480 | 114 | 4.348 / 9.984 s | 11.40 | 20.05 | 140 |
+
+Both reports showed unknown SAR and DAR and a stable G.711 A-law format
+(8000 Hz, mono). Neither track had a gap of one second or more after its
+first frame. This checks frame reception, not decoding or audible playback.
+
+One separate cloud bootstrap required a temporary TLS verification exception.
+Both probes reused the same credentials in memory. Each opened and closed
+one LAN TCP connection without contacting the cloud.
+
+#### CLI On Panel 2
+
 On 2026-12-29, a Raspberry Pi ARM64 ran the development version of
 [`quii-helper probe`](docs/setup.md#lan-stream-probe) twice on panel 2.
 Each profile used one 10-second LAN preview. Both delivered about 20 FPS
