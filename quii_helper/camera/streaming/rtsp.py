@@ -20,7 +20,13 @@ from quii_helper.camera.runtime.live import (
     validate_square_pixels,
     validate_timeout,
 )
+from quii_helper.camera.runtime.probe import PreviewMeasurements
 from quii_helper.camera.streaming.conversation import CameraConversationSession
+from quii_helper.camera.streaming.stats import (
+    RtspLifetimeStats,
+    RtspMeasurements,
+    RtspSourceStats,
+)
 from quii_helper.camera.streaming.talk import (
     CameraTalkSender,
     CameraTalkSession,
@@ -55,13 +61,22 @@ EmitCallback = Callable[[object], None]
 StatusCallback = Callable[[str], None]
 
 
-class CameraRtspStreamStats(TypedDict):
+class _RunningStats(TypedDict, total=False):
+    source: RtspSourceStats | None
+    lifetime: RtspLifetimeStats
+
+
+class CameraRtspStreamStats(_RunningStats):
     """Snapshot of RTSP clients, current preview counters and talk state.
 
     Attributes:
         rtsp_clients: Current registered RTSP client count, not only PLAY clients.
         h264: Counters for the current assembler; reset when preview restarts.
         talk_active: Whether computer conversation or a PCM sender is active.
+        source: Input measurements since setup, or None while connecting.
+            Added on start and reset on each retry.
+        lifetime: Frame totals, elapsed time and LAN recovery counts for this
+            run. Added on start and frozen when the producer exits.
     """
 
     rtsp_clients: int
@@ -118,6 +133,9 @@ class CameraRtspStream:
     _error: BaseException | None = field(default=None, init=False, repr=False)
     _started: bool = field(default=False, init=False)
     _ready_announced: bool = field(default=False, init=False)
+    _measurements: RtspMeasurements = field(
+        default_factory=RtspMeasurements, init=False, repr=False
+    )
     _recovered_video_at: float | None = field(default=None, init=False)
     _lifecycle_lock: threading.RLock = field(
         default_factory=threading.RLock, init=False, repr=False
@@ -157,6 +175,7 @@ class CameraRtspStream:
             audio_sink=self.server.publish_audio if self.audio else None,
             frame_sink=self.server.publish_frame,
             audio_frame_observer=self._observe_audio_frame,
+            frames_observer=self._observe_frames,
         )
 
     @property
@@ -185,12 +204,22 @@ class CameraRtspStream:
 
     @property
     def stats(self) -> CameraRtspStreamStats:
-        """Runtime stream statistics for diagnostics."""
-        return {
-            "rtsp_clients": self.server.client_count,
-            "h264": self.assembler.stats,
-            "talk_active": self.talk_active,
-        }
+        """Return independent input and RTSP counters without opening a preview."""
+        clients = self.server.client_count
+        with self._lifecycle_lock:
+            result = CameraRtspStreamStats(
+                rtsp_clients=clients,
+                h264=self.assembler.stats,
+                talk_active=self.talk_active,
+            )
+            metrics = self._measurements
+            if metrics.started_at is not None:
+                now = metrics.stopped_at
+                if now is None:
+                    now = time.monotonic()
+                result["source"] = metrics.source(now)
+                result["lifetime"] = metrics.lifetime(now)
+            return result
 
     def wait_ready(self, timeout_seconds: float = 15.0) -> None:
         """Wait for playable media, including audio if requested.
@@ -469,6 +498,13 @@ class CameraRtspStream:
                 self._talk_error = handle.error
                 self._talk = None
 
+    def _observe_frames(self, frames: list[dict[str, Any]]) -> None:
+        # All frames completed by one message share an arrival timestamp.
+        with self._lifecycle_lock:
+            source = self._measurements.current
+            if source is not None:
+                source.observe(frames, time.monotonic())
+
     def _observe_audio_frame(self, frame: dict[str, Any]) -> None:
         """Fan out completed frames, never read or reassemble preview a second time."""
         with self._lifecycle_lock:
@@ -501,6 +537,7 @@ class CameraRtspStream:
                 wait_for_keyframe=self.connection_mode == "lan",
             )
             self._ready_announced = False
+            self._measurements = RtspMeasurements(started_at=time.monotonic())
             self._stop_event.clear()
             self._thread = threading.Thread(
                 target=self._run_preview_loop,
@@ -511,6 +548,7 @@ class CameraRtspStream:
             try:
                 self._thread.start()
             except BaseException:
+                self._measurements.stopped_at = time.monotonic()
                 self._started = False
                 self._thread = None
                 self.server.close()
@@ -620,7 +658,7 @@ class CameraRtspStream:
                 if self._stop_event.is_set():
                     return
                 self.emit({"quii_setup_acked": setup_acked})
-                self.status("Receiving media packets")
+                self._receiving_media()
                 self._consume_session_packets(session, credentials)
         except Exception as exc:
             if self._stop_event.is_set():
@@ -628,6 +666,8 @@ class CameraRtspStream:
             self._error = exc
             self.status(f"RTSP producer stopped: {exc}")
         finally:
+            with self._lifecycle_lock:
+                self._measurements.stopped_at = time.monotonic()
             try:
                 self.stop_talk()
             except Exception as exc:
@@ -637,6 +677,11 @@ class CameraRtspStream:
                 self.server.close()
                 with self._lifecycle_lock:
                     self._packet_stream = None
+
+    def _receiving_media(self) -> None:
+        with self._lifecycle_lock:
+            self._measurements.current = PreviewMeasurements(time.monotonic())
+        self.status("Receiving media packets")
 
     def _consume_session_packets(self, session: Any, credentials: Any) -> None:
         processor = live_processor(
@@ -682,8 +727,12 @@ class CameraRtspStream:
                         "LAN RTSP reconnect attempts exhausted"
                     ) from exc
                 self.server.suspend_media()
+                with self._lifecycle_lock:
+                    self._measurements.reset_source()
+                    self.assembler = self._new_assembler(
+                        wait_for_keyframe=True
+                    )
                 self.stop_talk()
-                self.assembler = self._new_assembler(wait_for_keyframe=True)
                 delay = LAN_RECONNECT_DELAYS[attempt]
                 attempt += 1
                 self.status(
@@ -697,6 +746,8 @@ class CameraRtspStream:
         with self._lifecycle_lock:
             if self._stop_event.is_set():
                 return
+            if recovering:
+                self._measurements.reconnect_attempts += 1
             session = self.connector.create_lan_session()
             self._packet_stream = session
         # Register before opening so close() can interrupt setup/receive too.
@@ -705,7 +756,7 @@ class CameraRtspStream:
                 if self._stop_event.is_set():
                     return
                 self.status("Connected")
-                self.status("Receiving media packets")
+                self._receiving_media()
                 recovery_deadline = time.monotonic() + LAN_VIDEO_STALL_SECONDS
                 while not self._stop_event.is_set():
                     deadline = None
@@ -737,6 +788,8 @@ class CameraRtspStream:
                         self._recovered_video_at = self.server.last_video_at
                         self.server.resume_media()
                         if self.ready:
+                            with self._lifecycle_lock:
+                                self._measurements.reconnects += 1
                             self.status(f"LAN RTSP reconnected: {self.url}")
         finally:
             with self._lifecycle_lock:

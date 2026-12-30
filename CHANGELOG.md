@@ -7,6 +7,9 @@ All notable changes will be documented in this file.
 - [`Camera.probe(seconds=10)`](docs/api.md#lan-stream-probe) returns typed
   video and audio measurements from a separate, bounded LAN preview.
   The CLI uses the same measurements; its JSON schema and exit codes are unchanged.
+- [`session.stats`](docs/api.md#live-session-statistics) adds current input
+  measurements and per-run frame and reconnect totals to the existing RTSP
+  counters. Reading it never starts a second preview.
 
 ## 1.3.0 - 2026-12-29
 

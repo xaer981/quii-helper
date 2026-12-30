@@ -264,6 +264,9 @@ def test_rtsp_publishes_only_after_keyframe_and_close_unblocks_tcp(tmp_path):
             assert ready.wait(2)
             assert stream.assembler.access_unit_count == 1
             assert stream.stats["h264"]["frames"] == 1
+            # Input counts the P-frame before the gate and the split IDR once.
+            assert stream.stats["source"]["video"]["frames"] == 2
+            assert stream.stats["lifetime"]["video_frames"] == 2
             worker = stream._thread
         assert not worker.is_alive()
         assert closed.wait(2)
@@ -521,6 +524,11 @@ def test_rtsp_snapshot_uses_the_same_lan_preview_as_viewer(
                 jpeg = stream.snapshot_bytes()
                 assert _read_exact(viewer, 2) == b"$\x00"
                 assert stream.ready and stream.server.client_count == 1
+                stats = stream.stats
+                assert stats["rtsp_clients"] == 1
+                assert stats["source"]["audio"]["frames"] == int(audio)
+                assert stats["h264"]["audio_frames"] == int(audio)
+                assert stats["source"]["video"]["width"] == 64
                 assert not closed.is_set()
                 connect.assert_called_once_with()
         assert closed.wait(2)

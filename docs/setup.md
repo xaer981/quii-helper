@@ -131,7 +131,9 @@ sends. **This opens one live LAN preview**, not an offline check. Stop other
 viewers first and avoid active calls: a preview can occupy the panel.
 Use the [same LAN settings](#later-runs-load-and-view-locally) as for RTSP.
 From Python, use [`camera.probe()`](api.md#lan-stream-probe) instead of
-running the command or parsing its output.
+running the command or parsing its output. Already serving RTSP from Python?
+Read [`session.stats`](api.md#live-session-statistics) on that handle instead
+of starting another preview.
 
 ```shell
 quii-helper probe --credentials data/stream_credentials.json

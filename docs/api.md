@@ -227,7 +227,8 @@ Normal JPEG and MP4 captures do not retain diagnostic JSONL files.
 | `probe(seconds=10)` | `CameraProbeResult` | Measure video and audio on one new LAN preview, then close it. |
 
 **Stop other viewers first and avoid active calls.** This blocking check
-can occupy the panel. It does not sample an existing RTSP session.
+can occupy the panel. For an existing RTSP session, read
+[`session.stats`](#live-session-statistics) instead.
 Use your [saved credentials](#stream-key-bootstrap-and-persistence) and
 the camera's IP in `CAMERA_DEVICE_HOST`. No cloud login, retry, recording,
 FFmpeg, audio playback or microphone is involved.
@@ -487,7 +488,7 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.ready` | `True` while the listener accepts viewers and the current source has provided an H.264 IDR with SPS/PPS and, if enabled, an audio format. False during recovery. |
 | `session.wait_ready(timeout_seconds=15)` | Wait for `ready`, including after a reconnect. Returns `None` on success. A `TimeoutError` leaves the stream open; producer errors propagate. |
 | `session.playback_started` | Whether the stream has become ready at least once in the current run. Stays true during recovery; use `session.ready` to check whether viewers can connect now. |
-| `session.stats` | Current RTSP/H.264 counters and `talk_active`. |
+| `session.stats` | [Current input, per-run totals and RTSP counters](#live-session-statistics) without a second preview. |
 | `session.snapshot(output_path=None, timeout_seconds=5.0, square_pixels=False)` | Save a [JPEG from this preview](#snapshots-during-rtsp) and return its absolute `Path`. |
 | `session.snapshot_bytes(timeout_seconds=5.0, square_pixels=False)` | Return a fresh JPEG as `bytes` without writing any files. |
 | `session.save_video(duration_seconds, output_path=None, prebuffer_seconds=0)` | [Record MP4](#recording-during-rtsp) from this preview and return its absolute `Path`. |
@@ -496,16 +497,6 @@ Vimar/cloud audio and subjective sound quality remain unverified.
 | `session.start_talk()` | Experimental [computer conversation](audio.md#computer-conversation-experimental) on the same LAN preview. Explicitly starts local microphone and playback. |
 | `session.start_talk_sender()` | Experimental [application PCM sender](audio.md#send-pcm-during-rtsp-experimental) on a ready LAN preview. No local audio devices or incoming sound required. |
 | `session.stop_talk()` | Stop either talk mode without closing RTSP. Only one can run at a time. Check `session.talk_active` and `session.talk_error` for state and errors. |
-
-`session.stats` remains an ordinary dictionary, with typed keys for IDE/static
-checking. `rtsp_clients` counts currently registered clients, including those
-not yet playing; `talk_active` covers both computer conversation and PCM sending.
-`h264` contains integer `frames`, `access_units`, `audio_frames` and a
-`cframe_pack` counter dictionary. Frames count complete CPackets after
-keyframe gating; `audio_frames` counts frames passed to the optional audio
-sink. These are snapshots of the current assembler, reset when preview is
-recreated, not lifetime totals. Modifying a returned counter dictionary does
-not change the running assembler.
 
 The stream reports `RTSP stream ready` once when it first becomes ready.
 Use `status=print` as above to see the message, or enable library logging if
@@ -528,6 +519,65 @@ The default bind is loopback only. For a trusted LAN, pass `host="0.0.0.0"`
 and connect using the server's LAN IP, not the wildcard address.
 **There is no RTSP authentication or TLS.** Use a firewall/VPN and never expose
 the port directly to the Internet.
+
+### Live Session Statistics
+
+Read `session.stats` inside the `serve_rtsp()` block. Each read returns
+an independent, JSON-serializable dictionary with typed keys. It only reads
+in-memory counters from the existing LAN or cloud/P2P preview. No viewer,
+second connection, cloud request or FFmpeg process is needed.
+
+This example runs one LAN preview, samples it after five seconds of playback
+and closes it. **Already streaming?** Use only the lines from
+`stats = session.stats` inside your existing `with` block.
+
+```python
+from quii_helper import Camera, CameraStreamCredentials, load_config
+
+saved = CameraStreamCredentials.load("data/stream_credentials.json")
+camera = Camera(config=saved.lan_config(load_config()), status=print)
+
+with camera.serve_rtsp(reconnect=True) as session:
+    session.wait_ready()
+    session.wait(timeout=5)
+    stats = session.stats
+    source = stats.get("source")
+    if source is not None:
+        video = source["video"]
+        print(video["width"], video["height"], video["stream_fps"])
+        print("Seconds since last video:", video["last_frame_age_seconds"])
+        print("Incoming audio:", source["audio"]["codec"])
+    print("Successful reconnects:", stats["lifetime"]["reconnects"])
+```
+
+**Current input.** `source` is `None` during connection setup and retry delays.
+After setup, it holds `duration_seconds`, `video` and `audio`. A new preview
+resets all three. Input counts complete CPackets **before** keyframe gating,
+including incoming audio even with `audio=False`. This does not enable RTSP
+audio or prove playback. Check `session.ready` for RTSP availability.
+
+| Field | How to read it |
+| --- | --- |
+| Both tracks: `frames`, `first_frame_seconds`, `last_frame_seconds` | Count and arrival times relative to the start of this source. Unknown times are `None`. |
+| Both: `last_frame_age_seconds` | Seconds since the latest arrival, or `None` before the first. A rising video age can reveal a stall even while audio continues. |
+| Both: `gaps`, `max_gap_seconds` | Number of gaps of at least one second and longest interval after the first frame, including an ongoing pause. Rereading does not count it twice. |
+| Video: `declared_fps` | Rate from the latest video header, or `None` if missing or zero. |
+| Video: `measured_fps`, `stream_fps` | As in [probe](#lan-stream-probe): frames per second over the whole source duration, and intervals per second between first and last arrivals. The latter is `None` until two distinct arrival times. Neither is a rolling average. |
+| Video format | `codec`, `width`, `height`, `sample_aspect_ratio`, `display_aspect_ratio`, `display_width`, `display_height`. Unknown values are `None`. |
+| Audio format | `status`, `codec`, `sample_rate`, `raw_channels`, `effective_channels`, `format_changed` follow the [probe fields](setup.md#lan-stream-probe). |
+
+**Whole run.** `lifetime` counts `video_frames` and `audio_frames` across
+sources. Its `duration_seconds` includes setup and downtime. `reconnect_attempts`
+counts LAN retries actually started, not the initial connection or a cancelled
+delay. `reconnects` counts only recoveries that restored playback readiness.
+Both stay zero without LAN recovery. The two new keys appear on `start()`;
+their measurements freeze when the producer exits and reset on a fresh start.
+
+**Existing counters.** `rtsp_clients` includes registered clients not yet
+playing; `talk_active` covers computer conversation and PCM sending.
+`h264` keeps the current assembler's `frames` (after keyframe gating),
+`access_units`, `audio_frames` (sent to the optional audio sink) and
+`cframe_pack` counters. These reset when the assembler is replaced.
 
 ### Snapshots During RTSP
 

@@ -19,6 +19,7 @@ from quii_helper.protocols.tcp.live.session import (
 from quii_helper.streaming.rtsp import server as rtsp_server
 from quii_helper.support.errors import QuiiConnectionError
 from tests.camera.test_lan_media import ANNEXB, _read_exact
+from tests.media.audio.test_frames import audio_cpacket
 from tests.media.frames.test_parsing import _cpacket
 from tests.protocols.tcp.test_lan_session import (
     command,
@@ -69,7 +70,9 @@ def _watch_status(stream, prefix):
 
 
 def test_eof_replaces_source_and_keeps_the_rtsp_listener(stream):
-    first, first_socket = _source(VIDEO)
+    first, first_socket = _source(
+        media(audio_cpacket() + _cpacket(ANNEXB, width=640, height=480))
+    )
     second, second_socket = _source(
         media(_cpacket(b"\x00\x00\x01\x65idr-without-new-parameters"))
     )
@@ -116,6 +119,10 @@ def test_eof_replaces_source_and_keeps_the_rtsp_listener(stream):
     stream.start()
     try:
         assert ready.wait(2)
+        initial = stream.stats
+        assert initial["lifetime"]["reconnect_attempts"] == 0
+        assert initial["source"]["video"]["width"] == 640
+        assert initial["source"]["audio"]["status"] == "supported"
         talk = Mock()
         talk.close.side_effect = lambda: stream._talk_finished(talk)
         stream._talk = talk
@@ -131,15 +138,26 @@ def test_eof_replaces_source_and_keeps_the_rtsp_listener(stream):
             assert first_socket.closed
             talk.close.assert_called_once()
             assert not stream.ready and not stream.server.parameter_sets
+            stats = stream.stats
+            assert stats["source"]["video"]["frames"] == 1
+            assert stats["source"]["video"]["width"] == 960
+            assert stats["source"]["audio"]["status"] == "not_observed"
+            assert stats["source"]["audio"]["last_frame_age_seconds"] is None
+            assert stats["lifetime"]["audio_frames"] == 1
+            assert stats["lifetime"]["video_frames"] == 2
+            assert stats["lifetime"]["reconnect_attempts"] == 1
+            assert stats["lifetime"]["reconnects"] == 0
             with pytest.raises(QuiiConnectionError, match="active preview"):
                 stream.start_talk()
         send_parameters.set()
         assert resuming.wait(2)
         assert stream.server.video_ready.is_set()
         assert stream.playback_started and not stream.ready
+        assert stream.stats["lifetime"]["reconnects"] == 0
         resume_allowed.set()
         assert recovery.wait(2)
         assert stream.ready
+        assert stream.stats["lifetime"]["reconnects"] == 1
         assert stream.server._sock is listener and stream.url == url
         with socket.create_connection(
             ("127.0.0.1", stream.server.port), timeout=2
@@ -258,6 +276,11 @@ def test_retries_are_bounded_and_close_listener_when_exhausted(stream):
         stream.wait(2)
     assert sock.closed
     assert stream.connector.create_lan_session.call_count == 4
+    stats = stream.stats
+    assert stats["source"] is None
+    assert stats["lifetime"]["video_frames"] == 1
+    assert stats["lifetime"]["reconnect_attempts"] == 3
+    assert stats["lifetime"]["reconnects"] == 0
     assert stream.server._sock is None
 
 
@@ -306,6 +329,13 @@ def test_stable_video_resets_reconnect_budget(stream, monkeypatch):
         stream.wait(0)
     assert isinstance(error.value.__cause__, LanTcpConnectError)
     assert stream.connector.create_lan_session.call_count == 3
+    assert stream.stats["lifetime"] == {
+        "duration_seconds": 30.0,
+        "video_frames": 5,
+        "audio_frames": 0,
+        "reconnect_attempts": 2,
+        "reconnects": 1,
+    }
 
 
 def test_reconnected_socket_without_playable_video_consumes_attempt(
@@ -365,6 +395,10 @@ def test_close_cancels_pending_reconnect(stream, monkeypatch):
     stream.connector.create_lan_session.return_value = first
     stream.start()
     assert retrying.wait(2)
+    stats = stream.stats
+    assert stats["source"] is None
+    assert stats["lifetime"]["video_frames"] == 1
+    assert stats["lifetime"]["reconnect_attempts"] == 0
     worker = stream._thread
     stream.close()
     assert worker is not None and not worker.is_alive()
