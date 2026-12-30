@@ -61,7 +61,8 @@ without requesting a new key. For cloud or capture settings, see the
 | --- | --- |
 | First time, no key yet | [Get a key through cloud](https://github.com/xaer981/quii-helper#get-your-first-key). You need your app account, device ID and app-specific settings. |
 | Already have a saved key/auth pair | [Start a local stream](https://github.com/xaer981/quii-helper#3--start-a-local-stream). No cloud login or APK assets. |
-| Check resolution, aspect ratio, FPS or missing audio | [Measure a short LAN preview](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe) with `quii-helper probe`. No recording or player needed. |
+| Check resolution, FPS or audio before streaming | Run [`quii-helper probe`](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe) or [`camera.probe()`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#lan-stream-probe). Both open a short LAN preview. |
+| Diagnose a running RTSP stream in Python | Read [`session.stats`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#live-session-statistics) to check frame gaps and reconnects without starting another preview. |
 | Take a snapshot or record a clip | [Live capture in Python](https://github.com/xaer981/quii-helper#live-capture-in-python). Reuse an active preview or capture once. |
 | Browse or download saved files | [Archive CLI](https://github.com/xaer981/quii-helper/blob/main/docs/archive-cli.md). Listing needs local CGI auth; downloads also need the stream key. |
 | Read incoming-call history | [Cloud history setup](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#cloud-call-history). No camera IP or stream key is needed. |
@@ -170,7 +171,13 @@ use an [SSH tunnel](https://github.com/xaer981/quii-helper/blob/main/docs/setup.
 Add `--reconnect` to opt into
 [recovery on the same RTSP URL](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#optional-lan-rtsp-recovery).
 
-**Not sure what the camera sends?** Stop other previews first. Unlike
+**Already streaming in Python?** Keep the stream running. Read
+[`session.stats`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#live-session-statistics)
+on the handle returned by `camera.serve_rtsp()`. If the picture freezes but
+audio continues, check how long ago the last video frame arrived.
+
+**Want a separate measurement?** Stop the RTSP server and other previews
+first. Avoid active calls: a preview can occupy the panel. Unlike
 `doctor`, [`probe`](https://github.com/xaer981/quii-helper/blob/main/docs/setup.md#lan-stream-probe)
 opens one LAN preview for 10 seconds, then closes it. Compare **measured FPS**
 over the full window with **stream FPS** between the first and last video
@@ -180,12 +187,6 @@ Add `--json` for a redacted report. Never share the credentials file.
 ```shell
 quii-helper probe --credentials data/stream_credentials.json
 ```
-
-In Python, [`report = camera.probe()`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#lan-stream-probe)
-returns the same measurements. Run it **before** starting RTSP: it opens
-its own preview. Already streaming in Python? Read
-[`session.stats`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#live-session-statistics)
-for frame rates, audio format and reconnects without a second connection.
 
 <details>
 <summary><strong>Use the Python API instead</strong></summary>

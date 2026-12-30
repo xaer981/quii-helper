@@ -2,17 +2,38 @@
 
 All notable changes will be documented in this file.
 
-## Unreleased
+## 1.4.0 - 2026-12-30
 
-- [`Camera.probe(seconds=10)`](docs/api.md#lan-stream-probe) returns typed
-  video and audio measurements from a separate, bounded LAN preview.
-  The CLI uses the same measurements; its JSON schema and exit codes are unchanged.
-- [`session.stats`](docs/api.md#live-session-statistics) adds current input
-  measurements and per-run frame and reconnect totals to the existing RTSP
-  counters. Reading it never starts a second preview.
-- A timeout sending a LAN keepalive now closes the failed connection instead
-  of being treated as an idle read. `quii-helper probe --json` reports
-  `transport_error` even if video arrived before the failure.
+Measure a short LAN preview from Python, or monitor a running RTSP stream
+without opening another connection to the camera.
+
+### Stream Diagnostics
+
+- [`Camera.probe(seconds=10)`](docs/api.md#lan-stream-probe) opens one LAN
+  preview and closes it before returning a typed `CameraProbeResult`. Compare
+  resolution, frame rates, audio format and gaps without saving media.
+- [`session.stats`](docs/api.md#live-session-statistics) adds `source` for
+  current input measurements and `lifetime` for frame and reconnect totals
+  across the run. Use the age of the last video frame to spot a stall
+  even when audio keeps arriving.
+
+### Connection Handling
+
+- A timed-out LAN keepalive write now closes the failed connection instead
+  of being treated as an idle read. The CLI reports `transport_error` in
+  JSON rather than a partial success, even if video arrived earlier.
+- A successful LAN recovery is counted before `wait_ready()` returns,
+  even if the session closes immediately afterwards.
+- The [release gate](RELEASE_CHECKLIST.md#unified-release-gate) now tests
+  a complete synthetic LAN session with concurrent viewers, stalls,
+  reconnects and shutdown. See the [device reports](COMPATIBILITY.md)
+  for the separate Tantos checks and community results for Vimar and VIDOS.
+
+### Upgrading From 1.3.0
+
+No migration is required. Existing RTSP counters, CLI probe JSON schema and
+exit codes are unchanged. Keep your saved credentials and settings. LAN
+reconnection remains opt-in.
 
 ## 1.3.0 - 2026-12-29
 

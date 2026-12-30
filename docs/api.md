@@ -11,7 +11,8 @@ includes the methods below except those marked
 **Jump to:** [Configure a camera](#library-configuration) |
 [Load a saved key](#stream-key-bootstrap-and-persistence) |
 [Probe](#lan-stream-probe) |
-[RTSP](#rtsp-streaming) | [Audio and talk](audio.md) |
+[RTSP](#rtsp-streaming) | [Live statistics](#live-session-statistics) |
+[Audio and talk](audio.md) |
 [Archive](archive-api.md) | [All topics](#contents)
 
 ## Connection Modes
@@ -552,7 +553,9 @@ with camera.serve_rtsp(reconnect=True) as session:
     print("Successful reconnects:", stats["lifetime"]["reconnects"])
 ```
 
-**Current input.** `source` is `None` during connection setup and retry delays.
+**Current input.** Read `source` and `lifetime` from the same snapshot if
+you compare them: the stream can reconnect between reads of `session.stats`.
+`source` is `None` during connection setup and retry delays.
 After setup, it holds `duration_seconds`, `video` and `audio`. A new preview
 resets all three. Input counts complete CPackets **before** keyframe gating,
 including incoming audio even with `audio=False`. This does not enable RTSP
@@ -574,7 +577,8 @@ counts LAN retries actually started, not the initial connection or a cancelled
 delay. `reconnects` counts only recoveries that restored playback readiness.
 Once `wait_ready()` returns after a recovery, the count includes that recovery
 even if you close the session immediately.
-Both stay zero without LAN recovery. The two new keys appear on `start()`;
+Failed attempts increase only `reconnect_attempts`. Both counters stay zero
+when LAN recovery is disabled. `source` and `lifetime` appear on `start()`;
 their measurements freeze when the producer exits and reset on a fresh start.
 
 **Existing counters.** `rtsp_clients` includes registered clients not yet
