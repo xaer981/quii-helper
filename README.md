@@ -183,7 +183,9 @@ quii-helper probe --credentials data/stream_credentials.json
 
 In Python, [`report = camera.probe()`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#lan-stream-probe)
 returns the same measurements. Run it **before** starting RTSP: it opens
-its own preview.
+its own preview. Already streaming in Python? Read
+[`session.stats`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#live-session-statistics)
+for frame rates, audio format and reconnects without a second connection.
 
 <details>
 <summary><strong>Use the Python API instead</strong></summary>

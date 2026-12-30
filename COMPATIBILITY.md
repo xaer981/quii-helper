@@ -12,7 +12,7 @@ distinguished below.
 
 | Device | App | Validation | Confirmed features and evidence |
 | --- | --- | --- | --- |
-| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | [LAN stream probe](#tantos-lan-stream-probe), standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, [PCM during video-only RTSP](#tantos-pcm-during-video-only-rtsp), [shared-preview speech/reply](#tantos-lan-talk-speech-and-reply), archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
+| Tantos Marilyn Wi-Fi s | vHome 2.2 | Maintainer tested | [LAN stream probe](#tantos-lan-stream-probe), [live statistics and RTSP recovery](#tantos-live-session-statistics), standalone snapshots and MP4 capture, [JPEG snapshots](#tantos-snapshots-during-rtsp) and [MP4 clips with pre-event audio and video](#tantos-recording-during-rtsp) during RTSP, receive-only audio, [PCM during video-only RTSP](#tantos-pcm-during-video-only-rtsp), [shared-preview speech/reply](#tantos-lan-talk-speech-and-reply), archived video with sound, explicit door opening in `auto` mode, and cloud call history. Archived JPEG downloads remain unverified on Tantos. |
 | Vimar K40955, firmware `V401R001B002` | vEye Pro 1.9.4.0.2 | Community verified, partial | Saved-key LAN RTSP through `lan_rtsp`, [reported by luigi-pi](https://github.com/xaer981/quii-helper/issues/5#issuecomment-6397243080). Video was observed at 352x288 / about 20 FPS; audio remains unresolved. |
 | Vimar K40960 (Elvox 40960) | VIEW Door | Community integration | [Live video in Home Assistant](#vimar-view-door). Firmware not reported. |
 | Vimar K42955 | VIEW Door | Community integrations | [Live video on three firmware builds](#vimar-view-door). Snapshot and dual-input tests used different setups. |
@@ -254,6 +254,35 @@ does not trigger resizing, not that the pixels are square.
 On the same Pi, a synthetic 960x1080 frame with SAR 2:1 became 1920x1080
 with SAR 1:1, preserving DAR 16:9. A 640x480 frame with SAR 1:1 was
 unchanged. Resizing on a physical wT7 remains unverified.
+
+### Tantos Live Session Statistics
+
+On 2026-12-30, a Raspberry Pi ARM64 ran the development source on panel 2,
+stream 1 (`high`), with `audio=True` and `reconnect=True`. The test read
+[`session.stats`](docs/api.md#live-session-statistics) during two seven-second
+RTSP viewing windows. Reading the counters did not open another preview.
+
+| LAN source | First video | Declared FPS | Measured FPS | Stream FPS | Input video / audio frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before disconnect | 4.037 s | 20 | 12.90 | 20.02 | 145 / 179 |
+| After recovery | 3.074 s | 20 | 14.04 | 20.09 | 143 / 177 |
+
+Both sources delivered 1888x1080 H.264 and 8000 Hz mono G.711 A-law.
+Measured FPS includes the wait for the first frame; stream FPS does not.
+Neither track had a gap of one second or more within either source after
+its first frame.
+
+After the test closed its camera TCP socket, `source` became `None` during
+backoff. The first retry restored readiness in **4.17 seconds**. A new
+viewer received video and audio over RTP/TCP at the same RTSP URL.
+Source counters restarted; `lifetime` retained 288 video and 356 audio
+frames across both connections. The totals froze on shutdown and the
+listener port could be rebound.
+
+One separate cloud bootstrap required a temporary TLS verification exception.
+LAN recovery reused the in-memory credentials without cloud access. This
+checks packet reception, not decoding, audible playback or automatic
+reconnection by a player.
 
 ### Tantos Snapshots During RTSP
 

@@ -1,9 +1,9 @@
-"""Measure a single direct preview for both Camera.probe and the CLI."""
+"""Shared preview measurements for Camera.probe, the CLI and live RTSP."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from time import monotonic
-from typing import Any
+from typing import Any, TypedDict
 
 from quii_helper.camera.outputs.probe import (
     CameraProbeAudio,
@@ -27,6 +27,43 @@ def validate_probe_seconds(seconds: int) -> int:
     return seconds
 
 
+class _Timing(TypedDict):
+    frames: int
+    first_frame_seconds: float | None
+    last_frame_seconds: float | None
+    gaps: int
+    max_gap_seconds: float | None
+
+
+class VideoMeasurements(_Timing):
+    """Video metadata and rates for the current observation window."""
+
+    codec: str | None
+    width: int | None
+    height: int | None
+    sample_aspect_ratio: str | None
+    display_aspect_ratio: str | None
+    display_width: int | None
+    display_height: int | None
+    measured_fps: float
+    stream_fps: float | None
+
+
+class AudioMeasurements(_Timing):
+    """Incoming audio metadata, independent of RTSP audio selection."""
+
+    status: _AudioStatus
+    codec: str | None
+    sample_rate: int | None
+    raw_channels: int | None
+    effective_channels: int | None
+    format_changed: bool
+
+
+def _seconds(value: float | None) -> float | None:
+    return round(value, 3) if value is not None else None
+
+
 @dataclass
 class _Track:
     """Only shareable measurements belong here; times are relative to play."""
@@ -37,34 +74,42 @@ class _Track:
     gaps: int = 0
     max_gap_seconds: float | None = None
 
-    def _gap_until(self, elapsed: float) -> None:
-        if self.last_frame_seconds is not None:
-            gap = elapsed - self.last_frame_seconds
-            self.max_gap_seconds = max(self.max_gap_seconds or 0.0, gap)
-            if gap >= 1.0:
-                self.gaps += 1
+    def _gaps_until(self, elapsed: float) -> tuple[int, float | None]:
+        if self.last_frame_seconds is None:
+            return 0, None
+        gap = elapsed - self.last_frame_seconds
+        return self.gaps + int(gap >= 1.0), max(
+            self.max_gap_seconds or 0.0, gap
+        )
 
     def received(self, elapsed: float) -> None:
         if not self.frames:
             self.first_frame_seconds = elapsed
-        self._gap_until(elapsed)
+        self.gaps, self.max_gap_seconds = self._gaps_until(elapsed)
         self.last_frame_seconds = elapsed
         self.frames += 1
 
-    def finish(self, seconds: int) -> None:
-        # Count a stalled tail even if no subsequent frame arrives.
-        self._gap_until(seconds)
-        if self.last_frame_seconds is not None:
-            self.last_frame_seconds = round(self.last_frame_seconds, 3)
-        if self.first_frame_seconds is not None:
-            self.first_frame_seconds = round(self.first_frame_seconds, 3)
-        if self.max_gap_seconds is not None:
-            self.max_gap_seconds = round(self.max_gap_seconds, 3)
+    def age(self, seconds: float) -> float | None:
+        if self.last_frame_seconds is None:
+            return None
+        return round(seconds - self.last_frame_seconds, 3)
+
+    def _timing(self, seconds: float) -> _Timing:
+        # Include a stalled tail without committing it on every stats read.
+        gaps, longest = self._gaps_until(seconds)
+        return _Timing(
+            frames=self.frames,
+            first_frame_seconds=_seconds(self.first_frame_seconds),
+            last_frame_seconds=_seconds(self.last_frame_seconds),
+            gaps=gaps,
+            max_gap_seconds=_seconds(longest),
+        )
 
 
 @dataclass
 class _Video(_Track):
     codec: str | None = None
+    declared_fps: float | None = None
     width: int | None = None
     height: int | None = None
     sample_aspect_ratio: str | None = None
@@ -76,6 +121,7 @@ class _Video(_Track):
         self.received(elapsed)
         previous = self.codec, self.width, self.height
         self.codec = cpacket_codec_name(frame["codec"])
+        self.declared_fps = frame["fps"] or None
         if frame["width"] and frame["height"]:
             self.width, self.height = frame["width"], frame["height"]
         sps = find_sps(frame["bitstream"]) if self.codec == "h264" else None
@@ -95,19 +141,14 @@ class _Video(_Track):
         self.display_width = geometry.display_width
         self.display_height = geometry.height
 
-    def result(self, seconds: int) -> CameraProbeVideo:
+    def snapshot(self, seconds: float) -> VideoMeasurements:
         first, last = self.first_frame_seconds, self.last_frame_seconds
         # Compute the rate before rounding arrival times for the report.
         rate = None
         if first is not None and last is not None and last > first:
             rate = round((self.frames - 1) / (last - first), 2)
-        self.finish(seconds)
-        return CameraProbeVideo(
-            frames=self.frames,
-            first_frame_seconds=self.first_frame_seconds,
-            last_frame_seconds=self.last_frame_seconds,
-            gaps=self.gaps,
-            max_gap_seconds=self.max_gap_seconds,
+        return VideoMeasurements(
+            **self._timing(seconds),
             codec=self.codec,
             width=self.width,
             height=self.height,
@@ -115,9 +156,12 @@ class _Video(_Track):
             display_aspect_ratio=self.display_aspect_ratio,
             display_width=self.display_width,
             display_height=self.display_height,
-            measured_fps=round(self.frames / seconds, 2),
+            measured_fps=round(self.frames / seconds, 2) if seconds else 0.0,
             stream_fps=rate,
         )
+
+    def result(self, seconds: int) -> CameraProbeVideo:
+        return CameraProbeVideo(**self.snapshot(seconds))
 
 
 @dataclass
@@ -155,14 +199,9 @@ class _Audio(_Track):
             status if self.frames == 1 or self.status == status else "mixed"
         )
 
-    def result(self, seconds: int) -> CameraProbeAudio:
-        self.finish(seconds)
-        return CameraProbeAudio(
-            frames=self.frames,
-            first_frame_seconds=self.first_frame_seconds,
-            last_frame_seconds=self.last_frame_seconds,
-            gaps=self.gaps,
-            max_gap_seconds=self.max_gap_seconds,
+    def snapshot(self, seconds: float) -> AudioMeasurements:
+        return AudioMeasurements(
+            **self._timing(seconds),
             status=self.status,
             codec=self.codec,
             sample_rate=self.sample_rate,
@@ -171,19 +210,38 @@ class _Audio(_Track):
             format_changed=self.format_changed,
         )
 
+    def result(self, seconds: int) -> CameraProbeAudio:
+        return CameraProbeAudio(**self.snapshot(seconds))
+
+
+@dataclass
+class PreviewMeasurements:
+    """Measure completed input frames from one source, before output filters."""
+
+    started_at: float
+    video: _Video = field(default_factory=_Video)
+    audio: _Audio = field(default_factory=_Audio)
+
+    def observe(self, frames: list[dict[str, Any]], now: float) -> None:
+        elapsed = now - self.started_at
+        for frame in frames:
+            if frame["frame_tag"] in VIDEO_FRAME_TAGS:
+                self.video.observe(frame, elapsed)
+            elif frame["frame_tag"] == 0xE3:
+                self.audio.observe(frame, elapsed)
+
 
 def measure_lan_preview(
     config: AutonomousConfig, seconds: int
 ) -> CameraProbeResult:
     """Open one LAN session. Discard frames and close even on cancellation."""
     validate_probe_seconds(seconds)
-    video, audio = _Video(), _Audio()
     packer = QuiiCFramePack()
     if isfinite(config.connect_timeout) and config.connect_timeout > 8.0:
         config = replace(config, connect_timeout=8.0)
     with LanTcpSession(config) as session:
-        start = monotonic()
-        deadline = start + seconds
+        source = PreviewMeasurements(monotonic())
+        deadline = source.started_at + seconds
         while (remaining := deadline - monotonic()) > 0:
             try:
                 message = session.recv_message(timeout=min(remaining, 1.0))
@@ -194,16 +252,12 @@ def measure_lan_preview(
                 break
             if not message["is_media"]:
                 continue
-            for frame in packer.feed(message["payload"]):
-                if frame["frame_tag"] in VIDEO_FRAME_TAGS:
-                    video.observe(frame, now - start)
-                elif frame["frame_tag"] == 0xE3:
-                    audio.observe(frame, now - start)
+            source.observe(packer.feed(message["payload"]), now)
     return CameraProbeResult(
-        status="ok" if video.frames else "no_video",
+        status="ok" if source.video.frames else "no_video",
         channel=config.channel,
         stream=config.stream,
         seconds=seconds,
-        video=video.result(seconds),
-        audio=audio.result(seconds),
+        video=source.video.result(seconds),
+        audio=source.audio.result(seconds),
     )

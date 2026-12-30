@@ -96,6 +96,10 @@ def test_cloud_snapshot_reuses_the_running_producer_without_login(
     when_snapshot_requested(session, release.set, monkeypatch)
     with session:
         assert session.snapshot().read_bytes() == JPEG
+        stats = session.stats
+        assert stats["source"]["video"]["codec"] == "h264"
+        assert stats["lifetime"]["video_frames"] == 1
+        assert stats["lifetime"]["reconnect_attempts"] == 0
         connector.fetch_credentials.assert_called_once_with()
         connector.open_preview.assert_called_once()
         connector.create_lan_session.assert_not_called()

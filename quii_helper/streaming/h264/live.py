@@ -73,6 +73,7 @@ class H264LiveAssembler:
     audio_frame_count: int = 0
     frame_sink: Callable[[bytes, dict[str, Any]], None] | None = None
     audio_frame_observer: Callable[[dict[str, Any]], None] | None = None
+    frames_observer: Callable[[list[dict[str, Any]]], None] | None = None
 
     def feed_message(self, decoded: Mapping[str, Any]) -> list[bytes]:
         header = decoded.get("header")
@@ -84,7 +85,10 @@ class H264LiveAssembler:
             return []
 
         access_units = []
-        for frame in self.packer.feed(payload):
+        frames = self.packer.feed(payload)
+        if frames and self.frames_observer is not None:
+            self.frames_observer(frames)
+        for frame in frames:
             if (
                 frame["frame_tag"] == 0xE3
                 and self.audio_frame_observer is not None

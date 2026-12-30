@@ -31,6 +31,12 @@ def inspect_session(session: CameraRtspStream) -> tuple[int, bool, AutonomousCon
     frames: int = session.stats['h264']['frames']
     buffered: int = session.stats['h264']['cframe_pack']['trailing_partial_bytes']
     active: bool = session.stats['talk_active']
+    stats = session.stats
+    if "lifetime" in stats and "source" in stats and stats["source"] is not None:
+        retries: int = stats["lifetime"]["reconnect_attempts"]
+        fps: float | None = stats["source"]["video"]["declared_fps"]
+        age: float | None = stats["source"]["audio"]["last_frame_age_seconds"]
+        channels: int | None = stats["source"]["audio"]["effective_channels"]
     sender: CameraTalkSender = session.start_talk_sender()
     with sender as handle:
         handle.send_pcm(bytes(640))
@@ -45,6 +51,7 @@ def inspect_session(session: CameraRtspStream) -> tuple[int, bool, AutonomousCon
 def invalid_session(session: CameraRtspStream) -> None:
     session.stats['rtsp_clients'] = 'not an integer'
     session.stats['h264']['missing_counter']
+    session.stats['lifetime']['reconnects'] = 'wrong'
     session.connector.not_a_connector_method()
     session.start_talk_sender().send_pcm("not bytes")
 """,
@@ -54,6 +61,7 @@ def invalid_session(session: CameraRtspStream) -> None:
                 "[arg-type]",
                 "rtsp_clients",
                 "missing_counter",
+                "reconnects",
                 "not_a_connector_method",
             ],
         ),
