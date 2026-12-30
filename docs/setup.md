@@ -130,10 +130,13 @@ Use `probe` when `doctor` passes but you need to know what the camera actually
 sends. **This opens one live LAN preview**, not an offline check. Stop other
 viewers first and avoid active calls: a preview can occupy the panel.
 Use the [same LAN settings](#later-runs-load-and-view-locally) as for RTSP.
-From Python, use [`camera.probe()`](api.md#lan-stream-probe) instead of
-running the command or parsing its output. Already serving RTSP from Python?
-Read [`session.stats`](api.md#live-session-statistics) on that handle instead
-of starting another preview.
+Closing VLC alone does not stop the RTSP server or its camera connection.
+If you started the server in a terminal, stop it with Ctrl+C before probing.
+
+In Python, [`camera.probe()`](api.md#lan-stream-probe) returns the same
+measurements as a typed result. If your application is already serving RTSP,
+keep it running and read [`session.stats`](api.md#live-session-statistics)
+on the existing handle instead.
 
 ```shell
 quii-helper probe --credentials data/stream_credentials.json
