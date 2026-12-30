@@ -130,8 +130,13 @@ def check_install(directory: Path, *, soak_seconds: float = 0) -> None:
                     "assert Path(quii_helper.__file__).resolve().is_relative_to("
                     "Path(sys.prefix).resolve()); "
                     "raise SystemExit(pytest.main(['-q', '--import-mode=importlib', "
-                    "'-p', 'no:cacheprovider', sys.argv[1]]))",
+                    "'-p', 'no:cacheprovider', *sys.argv[1:]]))",
                     str(source / "tests"),
+                    *(
+                        [f"--rtsp-session-seconds={soak_seconds}"]
+                        if suffix == "*.whl" and soak_seconds
+                        else []
+                    ),
                 ],
                 cwd=consumer,
                 check=True,

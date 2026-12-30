@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_call:
+    inputs:
+      full_rtsp_session:
+        description: Run the full LAN recovery test on the release wheel
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -178,6 +183,14 @@ jobs:
           python -I -B .github/scripts/check_rtsp_soak.py --seconds 120 --audio > data/rtsp-av-soak.json
           cat data/rtsp-av-soak.json
 
+      - name: Exercise LAN session recovery from QUII to RTP for 2 minutes
+        if: inputs.full_rtsp_session
+        run: |
+          wheels=(data/dist/*.whl)
+          python -m pip install "${wheels[0]}[dev]"
+          python -I -B -m pytest -q -s --import-mode=importlib --rtsp-session-seconds=120 \
+            tests/camera/test_rtsp_session_soak.py | tee data/rtsp-session-soak.log
+
       - name: Save synthetic soak report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -185,6 +198,7 @@ jobs:
           path: |
             data/rtsp-soak.json
             data/rtsp-av-soak.json
+            data/rtsp-session-soak.log
           if-no-files-found: error
 
   arm64-smoke:

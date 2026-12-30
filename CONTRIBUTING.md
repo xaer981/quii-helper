@@ -41,6 +41,21 @@ python -m pip check
 ```
 
 The suite blocks non-loopback connections/sends; it is not a live camera test.
+Regular pytest, push and PR checks use accelerated retry and stall timers
+for the LAN session test. It runs for at least 3 seconds and completes at
+least four recoveries from a synthetic QUII peer through
+`Camera.serve_rtsp()` to two TCP viewers.
+Only release checks automatically run the full version with normal LAN
+timers. To reproduce it locally without running the entire gate:
+
+```shell
+python -m pytest -q -s tests/camera/test_rtsp_session_soak.py --rtsp-session-seconds=120
+```
+
+The duration is a minimum. Values from 3 to under 120 seconds select accelerated
+timers. See [release checks](RELEASE_CHECKLIST.md#unified-release-gate)
+for the separate server tests and resource limits.
+
 For documentation changes, regression tests also check API tables, Python
 examples, environment-template coverage, and repository links/anchors:
 

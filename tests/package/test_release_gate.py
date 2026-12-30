@@ -138,8 +138,9 @@ def test_gate_fails_when_source_changes_during_checks(tmp_path, monkeypatch):
     assert json.loads(path.read_text())["status"] == "failed"
 
 
+@pytest.mark.parametrize("seconds", [0, 3, 120])
 def test_installed_checks_use_both_archives_and_isolated_imports(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, seconds
 ):
     check = load_script("check_install")
     for suffix in (".whl", ".tar.gz"):
@@ -147,7 +148,10 @@ def test_installed_checks_use_both_archives_and_isolated_imports(
     monkeypatch.setattr(check.venv.EnvBuilder, "create", lambda *_: None)
     run = Mock()
     monkeypatch.setattr(check.subprocess, "run", run)
-    check.check_install(tmp_path, soak_seconds=3)
+    if seconds:
+        check.check_install(tmp_path, soak_seconds=seconds)
+    else:
+        check.check_install(tmp_path)
     commands = [call.args[0] for call in run.call_args_list]
     assert len([cmd for cmd in commands if "--smoke" in cmd]) == 2
     for command in (
@@ -172,8 +176,17 @@ def test_installed_checks_use_both_archives_and_isolated_imports(
         "-I" in cmd and "--import-mode=importlib" in " ".join(cmd)
         for cmd in tests
     )
-    assert sum("--seconds" in cmd for cmd in commands) == 2
-    assert sum("--audio" in cmd for cmd in commands) == 1
+    assert sum("--seconds" in cmd for cmd in commands) == (2 if seconds else 0)
+    assert sum("--audio" in cmd for cmd in commands) == (1 if seconds else 0)
+    session_options = [
+        (i, arg)
+        for i, cmd in enumerate(tests)
+        for arg in cmd
+        if arg.startswith("--rtsp-session-seconds")
+    ]
+    assert session_options == (
+        [(0, f"--rtsp-session-seconds={seconds}")] if seconds else []
+    )
     assert commands.index(
         next(cmd for cmd in commands if "--smoke" in cmd)
     ) < commands.index(tests[0])
@@ -227,6 +240,27 @@ def test_ci_release_gate_requires_all_jobs_and_reuses_checked_archives():
     assert "--seconds 120 --audio" in workflow
     assert "uses: ./.github/workflows/ci.yml" in publish
     assert "needs: checks" in publish
+
+
+def test_only_release_workflow_requests_full_session_soak():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    publish = (ROOT / ".github/workflows/publish.yml").read_text()
+    inputs = workflow.split("workflow_call:")[1].split("permissions:")[0]
+    assert "full_rtsp_session:" in inputs
+    assert "type: boolean" in inputs and "default: false" in inputs
+    checks = publish.split("\n  checks:\n")[1].split("\n  publish:\n")[0]
+    assert "full_rtsp_session: true" in checks
+    assert "--soak-seconds" not in workflow
+    assert workflow.count("--rtsp-session-seconds") == 1
+    step = next(
+        step
+        for step in workflow.split("      - name:")
+        if "--rtsp-session-seconds" in step
+    )
+    assert "if: inputs.full_rtsp_session\n" in step
+    assert "-I -B -m pytest" in step
+    assert "--import-mode=importlib --rtsp-session-seconds=120" in step
+    assert "tests/camera/test_rtsp_session_soak.py" in step
 
 
 @pytest.mark.parametrize(
