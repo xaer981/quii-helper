@@ -394,6 +394,44 @@ def test_keepalive_uses_native_envelope_only_after_play_acceptance(
         assert len(sock.sent) == 3
 
 
+def test_keepalive_send_timeout_closes_session_with_current_io_budget():
+    session, sock = session_and_socket()
+    sock.chunks.append(command())
+    with session:
+        session.recv_message()
+        session._last_keepalive -= session.config.live_keepalive_interval
+        sock.sendall = Mock(side_effect=TimeoutError())
+        with pytest.raises(LanTcpTransportError) as error:
+            session.recv_message(timeout=0.25)
+        assert isinstance(error.value.__cause__, TimeoutError)
+        assert sock.closed and sock.timeout == 0.25
+        sock.sendall.assert_called_once()
+
+
+def test_slow_keepalive_uses_read_budget_without_losing_the_next_frame(
+    monkeypatch,
+):
+    clock = Mock()
+    clock.monotonic.return_value = 100.0
+    monkeypatch.setattr("quii_helper.protocols.tcp.live.session.time", clock)
+    session, sock = session_and_socket()
+    packet = media(b"next")
+    sock.chunks.extend([command(), packet])
+    with session:
+        session.recv_message()
+        clock.monotonic.return_value += session.config.live_keepalive_interval
+
+        def delayed_send(packet):
+            clock.monotonic.return_value += 0.25
+
+        sock.sendall = delayed_send
+        with pytest.raises(TimeoutError):
+            session.recv_message(timeout=0.25)
+        assert not sock.closed
+        assert sock.chunks[0] == packet
+        assert session.recv_message()["payload"] == b"next"
+
+
 def test_close_is_idempotent_and_closed_session_does_not_reconnect():
     session, sock = session_and_socket()
     session.open()

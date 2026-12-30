@@ -4,7 +4,7 @@ import inspect
 import json
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
 from pathlib import Path, PurePath
-from typing import is_typeddict
+from typing import Literal, get_type_hints, is_typeddict
 
 import pytest
 
@@ -117,6 +117,65 @@ def test_released_python_api_is_compatible():
     previous = json.loads((BASELINE / "python.json").read_text("utf-8"))
     problems = list(_incompatibilities(previous, python_contract()))
     assert not problems, "\n".join(problems)
+
+
+def test_rtsp_stats_preserve_nested_keys_and_value_types():
+    objects = public_objects(root_exports())
+    stats = objects["CameraRtspStreamStats"]
+    source = objects["RtspSourceStats"]
+    lifetime = objects["RtspLifetimeStats"]
+    video = objects["RtspVideoStats"]
+    audio = objects["RtspAudioStats"]
+    assert {"source", "lifetime"} <= stats.__optional_keys__
+    assert get_type_hints(stats)["source"] == source | None
+    assert get_type_hints(stats)["lifetime"] is lifetime
+
+    timing = {
+        "frames": int,
+        "first_frame_seconds": float | None,
+        "last_frame_seconds": float | None,
+        "last_frame_age_seconds": float | None,
+        "gaps": int,
+        "max_gap_seconds": float | None,
+    }
+    expected = {
+        source: {"duration_seconds": float, "video": video, "audio": audio},
+        lifetime: {
+            "duration_seconds": float,
+            "video_frames": int,
+            "audio_frames": int,
+            "reconnect_attempts": int,
+            "reconnects": int,
+        },
+        video: {
+            **timing,
+            "codec": str | None,
+            "width": int | None,
+            "height": int | None,
+            "sample_aspect_ratio": str | None,
+            "display_aspect_ratio": str | None,
+            "display_width": int | None,
+            "display_height": int | None,
+            "declared_fps": float | None,
+            "measured_fps": float,
+            "stream_fps": float | None,
+        },
+        audio: {
+            **timing,
+            "status": Literal[
+                "not_observed", "supported", "unsupported", "invalid", "mixed"
+            ],
+            "codec": str | None,
+            "sample_rate": int | None,
+            "raw_channels": int | None,
+            "effective_channels": int | None,
+            "format_changed": bool,
+        },
+    }
+    contract = python_contract()
+    for model, fields in expected.items():
+        assert contract[model.__name__]["required"] == sorted(fields)
+        assert fields.items() <= get_type_hints(model).items()
 
 
 def _sample(method):

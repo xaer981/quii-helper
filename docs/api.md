@@ -250,7 +250,9 @@ print(report.audio.status, report.audio.codec, report.audio.format_changed)
 - `seconds` is keyword-only: an integer from 1 to 60 after sending play.
   Connection and setup take extra time. An invalid duration raises
   `ValueError`; cloud mode or invalid LAN settings raise `ConfigurationError`.
-  Connection failures raise `QuiiConnectionError`, not a partial report.
+  A read timeout alone lets the probe keep listening until the window ends.
+  Connection failures, including a timeout sending a keepalive, raise
+  `QuiiConnectionError` instead of returning a partial report.
 - `ok` means at least one video frame arrived, not that it was decodable.
   `no_video` is a completed window: check `report.audio` independently.
   Audio status `not_observed` does not prove that the camera lacks audio.
@@ -570,6 +572,8 @@ audio or prove playback. Check `session.ready` for RTSP availability.
 sources. Its `duration_seconds` includes setup and downtime. `reconnect_attempts`
 counts LAN retries actually started, not the initial connection or a cancelled
 delay. `reconnects` counts only recoveries that restored playback readiness.
+Once `wait_ready()` returns after a recovery, the count includes that recovery
+even if you close the session immediately.
 Both stay zero without LAN recovery. The two new keys appear on `start()`;
 their measurements freeze when the producer exits and reset on a fresh start.
 

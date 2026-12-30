@@ -10,6 +10,9 @@ All notable changes will be documented in this file.
 - [`session.stats`](docs/api.md#live-session-statistics) adds current input
   measurements and per-run frame and reconnect totals to the existing RTSP
   counters. Reading it never starts a second preview.
+- A timeout sending a LAN keepalive now closes the failed connection instead
+  of being treated as an idle read. `quii-helper probe --json` reports
+  `transport_error` even if video arrived before the failure.
 
 ## 1.3.0 - 2026-12-29
 

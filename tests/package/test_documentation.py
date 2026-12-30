@@ -470,6 +470,18 @@ def test_later_run_documents_only_local_settings(
     assert not camera.config.auth_url
 
 
+def test_media_index_distinguishes_new_and_existing_previews():
+    index = (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
+    rows = index.splitlines()
+    assert any(
+        "camera.probe()" in r and "api.md#lan-stream-probe" in r for r in rows
+    )
+    assert any(
+        "session.stats" in r and "api.md#live-session-statistics" in r
+        for r in rows
+    )
+
+
 def test_all_runnable_examples_are_listed_in_api_guide() -> None:
     text = (ROOT / "docs/api.md").read_text(encoding="utf-8")
     example_table = text.split("## Application Entry Point", 1)[1]

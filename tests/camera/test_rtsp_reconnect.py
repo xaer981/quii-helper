@@ -87,6 +87,7 @@ def test_eof_replaces_source_and_keeps_the_rtsp_listener(stream):
     resume_media = stream.server.resume_media
 
     def resume():
+        assert stream.stats["lifetime"]["reconnects"] == 0
         resuming.set()
         assert resume_allowed.wait(3)
         resume_media()
@@ -153,7 +154,6 @@ def test_eof_replaces_source_and_keeps_the_rtsp_listener(stream):
         assert resuming.wait(2)
         assert stream.server.video_ready.is_set()
         assert stream.playback_started and not stream.ready
-        assert stream.stats["lifetime"]["reconnects"] == 0
         resume_allowed.set()
         assert recovery.wait(2)
         assert stream.ready
@@ -189,6 +189,43 @@ def test_eof_replaces_source_and_keeps_the_rtsp_listener(stream):
         resume_allowed.set()
     stream.close()
     assert second_socket.closed and stream.server._sock is None
+
+
+def test_recovery_is_counted_before_a_ready_reader_can_close(stream):
+    first, _ = _source(VIDEO)
+    second, sock = _source(VIDEO)
+    stream.connector.create_lan_session.side_effect = [first, second]
+    published, proceed = threading.Event(), threading.Event()
+    resume = stream.server.resume_media
+    recv = sock.recv
+
+    def pause_after_publication():
+        resume()
+        published.set()
+        assert proceed.wait(3)
+
+    def read(size):
+        if not sock.chunks:
+            stream._stop_event.wait(2)
+            raise TimeoutError
+        return recv(size)
+
+    sock.recv = read
+    stream.server.resume_media = pause_after_publication
+    stream.start()
+    try:
+        assert published.wait(2)
+        stream.wait_ready()
+        # A concurrent reader must either see the increment or wait for it.
+        if stream._lifecycle_lock.acquire(blocking=False):
+            try:
+                assert stream.stats["lifetime"]["reconnects"] == 1
+            finally:
+                stream._lifecycle_lock.release()
+    finally:
+        proceed.set()
+        stream.close()
+    assert stream.stats["lifetime"]["reconnects"] == 1
 
 
 @pytest.mark.parametrize("stalled_read", [TimeoutError(), command()])

@@ -1,7 +1,14 @@
 """Discover the Python API shared by documentation and compatibility tests."""
 
 import inspect
-from typing import Annotated, Literal, get_args, get_origin, get_type_hints
+from typing import (
+    Annotated,
+    Literal,
+    get_args,
+    get_origin,
+    get_type_hints,
+    is_typeddict,
+)
 
 import quii_helper
 
@@ -21,7 +28,7 @@ def public_objects(exports):
         ):
             continue
         result[name] = obj
-        if inspect.isclass(obj):
+        if inspect.isclass(obj) and not is_typeddict(obj):
             members = {}
             for base in reversed(obj.__mro__):
                 members.update(vars(base))
@@ -38,7 +45,12 @@ def public_objects(exports):
                 pending.append(("Camera.__init__", obj.__init__))
         else:
             try:
-                returns = [get_type_hints(obj).get("return")]
+                hints = get_type_hints(obj)
+                returns = (
+                    list(hints.values())
+                    if is_typeddict(obj)
+                    else [hints.get("return")]
+                )
             except Exception as exc:
                 raise AssertionError(f"{name}: invalid annotations") from exc
             while returns:
