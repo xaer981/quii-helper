@@ -88,13 +88,27 @@ source/archive SHA-256 hashes and per-check logs.
 | Gitleaks and actionlint | Public snapshot/workflows pass checks; CI separately scans Git history. |
 | Build, strict Twine, archive validation | sdist and wheel metadata/rendering, SPDX/license, `py.typed`, privacy, and package-source parity. |
 | Isolated installs | Wheel and sdist each install outside the source tree and run the full suite, not just imports. |
-| RTSP soak | The installed wheel passes separate two-minute video-only and combined A/V synthetic loopback backpressure/lifecycle checks. |
+| RTSP soak | The installed wheel passes three two-minute loopback checks: video-only and A/V server tests, plus a full LAN session with recovery. |
 
-The soaks cover fast and non-reading viewers, per-track RTP sequence and
+The server tests cover fast and non-reading viewers, per-track RTP sequence and
 G.711 sample-clock checks, SDP track URL resolution, bounded
-queues, repeated shutdown, thread cleanup, and retained Python allocations.
-Its 8 MiB growth guard uses `tracemalloc` after warmup, **not process RSS**.
-It does not validate real camera/cloud/UDP behavior, codec quality, or ARM64.
+queues, repeated shutdown and thread cleanup.
+
+The full [session test](CONTRIBUTING.md#local-checks) runs on the installed
+wheel in the local release gate and in the pre-publication checks. It sends
+synthetic QUII packets through `Camera.serve_rtsp(audio=True, reconnect=True)`
+and checks two concurrent viewers, repeated disconnects, a video stall
+with ongoing G.711 audio and at least four recoveries. A new viewer must receive both
+RTP tracks at the original URL after each recovery. The test compares input
+counts with `session.stats`, cancels during backoff and partial TCP reads,
+checks worker shutdown and restarts the listener on the same port.
+It compares idle process descriptor counts on Linux (`/proc/self/fd`) and
+handle counts on Windows after warmup.
+
+The 8 MiB growth limit applies to retained Python allocations measured by
+`tracemalloc`, **not process RSS**. These checks do not test a real camera,
+cloud or UDP transport, media decoding, automatic player reconnection or
+continuous operation over days.
 
 A clean full run reports `automated_pass`, with manual validation still
 **pending**. Changes to the candidate during a run fail it. For development
@@ -147,8 +161,12 @@ Verify these external settings without weakening them to ship a release:
    repository `quii-helper`, workflow `publish.yml`, environment `pypi`.
    Do not add a long-lived `PYPI_TOKEN` for this OIDC workflow.
 
-`ci.yml` runs on pushes/PRs and is reused by `publish.yml`. The aggregate gate
-requires all tests, scans, builds, install jobs, and soak checks to succeed;
+`ci.yml` runs the short LAN session test in the normal pytest matrix on
+pushes and PRs. The two existing two-minute RTSP server tests still run.
+After release-tag validation, `publish.yml` calls `ci.yml` with
+`full_rtsp_session: true` to add the two-minute LAN recovery check before
+PyPI approval. The aggregate gate requires all configured tests, scans,
+builds, install jobs, and soak checks to succeed;
 failed, cancelled, or skipped prerequisites cannot approve publication.
 The Windows/Linux x86_64 matrix covers CPython 3.10 through 3.15, including
 source tests and isolated installation/tests of both checked archives. CI also

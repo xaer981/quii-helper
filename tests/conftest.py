@@ -6,6 +6,15 @@ import socket
 import pytest
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--rtsp-session-seconds",
+        type=float,
+        default=3,
+        help="Minimum loopback session duration; use >=120 for real LAN timers",
+    )
+
+
 @pytest.fixture(autouse=True)
 def loopback_only_network(monkeypatch):
     def guard(original):
