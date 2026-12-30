@@ -224,7 +224,7 @@ and the `video` and `audio` measurements.
 | 1 | `configuration_error` | No connection attempted. Run `doctor` with the same credentials. |
 | 1 | `connect_failed` | TCP connection failed. Check the LAN address and port. |
 | 1 | `rejected` | The device explicitly refused setup or play. Check the saved pair and stream selection. |
-| 1 | `transport_error` | Setup timed out or the connection broke. |
+| 1 | `transport_error` | Setup or a keepalive send timed out, or the connection broke. No partial report is returned. |
 | 1 | `preview_failed` | Preview processing failed. Check credentials and protocol compatibility. |
 | 2 | No report | Invalid arguments. See `quii-helper probe --help`. |
 | 130 | `interrupted` | Interrupted during preview. |

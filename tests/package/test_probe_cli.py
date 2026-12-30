@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from quii_helper import Camera, cli, load_config
+from quii_helper import Camera, QuiiConnectionError, cli, load_config
 from quii_helper.camera.runtime import probe
 from tests.camera.test_lan_media import local_camera
 from tests.media.audio.test_frames import audio_cpacket
@@ -92,6 +92,30 @@ def test_python_report_matches_cli_json(monkeypatch, capsys, with_video):
     assert asdict(report) == json.loads(output)
     for secret in (HOST, KEY, AUTH, "private-", str(Path.cwd())):
         assert secret not in output and secret not in repr(report)
+
+
+@pytest.mark.parametrize("use_cli", [False, True])
+def test_keepalive_timeout_after_video_is_not_a_completed_probe(
+    monkeypatch, capsys, use_cli
+):
+    connect, sock = camera(monkeypatch, command(), media(VIDEO))
+    monkeypatch.setattr(
+        "quii_helper.protocols.tcp.live.session.time",
+        Mock(monotonic=probe.monotonic),
+    )
+    sock.sendall = Mock(side_effect=[None, None, TimeoutError(), None])
+    if use_cli:
+        assert cli.main(["probe", "--seconds", "15", "--json"]) == 1
+        assert json.loads(capsys.readouterr().out) == {
+            "schema_version": 1,
+            "status": "transport_error",
+        }
+    else:
+        with pytest.raises(QuiiConnectionError) as error:
+            Camera(config=load_config(load_env_file=False)).probe(seconds=15)
+        assert isinstance(error.value.__cause__, TimeoutError)
+    connect.assert_called_once()
+    assert sock.closed and sock.sendall.call_count == 3
 
 
 def test_single_preview_redacted_json_with_compound_and_split_packets(

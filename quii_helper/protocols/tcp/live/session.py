@@ -192,8 +192,8 @@ class LanTcpSession:
     def recv_message(self, *, timeout: float = 1.0) -> DecodedQuiiMessage:
         """Read one bounded message, preserving header/body state on timeouts.
 
-        A TimeoutError permits another read on the same session. Invalid data,
-        rejected play, EOF or other receive errors close the session instead.
+        A read timeout permits another read on the same session. A failed
+        keepalive, invalid data, rejected play or EOF closes the session.
         """
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
@@ -201,20 +201,17 @@ class LanTcpSession:
             raise QuiiConnectionError("LAN TCP session is not open")
         deadline = time.monotonic() + timeout
         try:
-            self._maybe_send_keepalive()
-            self._client.transport.set_timeout(timeout)
+            self._maybe_send_keepalive(timeout)
             header = self._pending_header
             if header is None:
                 header = decode_tcp_header(
-                    self._client.recv_exact(32), crypto_mode=2, key=self._key
+                    self._read_before(32, deadline),
+                    crypto_mode=2,
+                    key=self._key,
                 )
                 self._validate_header(header)
                 self._pending_header = header
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("LAN TCP message read timed out")
-            self._client.transport.set_timeout(remaining)
-            raw = self._client.recv_exact(header.read_size)
+            raw = self._read_before(header.read_size, deadline)
             self._check_cancelled()
             payload = decode_tcp_payload(
                 header, raw, crypto_mode=2, key=self._key
@@ -242,6 +239,13 @@ class LanTcpSession:
             raise error_type(
                 "LAN TCP receive failed; no cloud fallback attempted"
             ) from exc
+
+    def _read_before(self, size: int, deadline: float) -> bytes:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("LAN TCP message read timed out")
+        self._client.transport.set_timeout(remaining)
+        return self._client.recv_exact(size)
 
     def _validate_header(self, header: DecodedTcpHeader) -> None:
         if (
@@ -290,7 +294,7 @@ class LanTcpSession:
                 )
             self.play_accepted = header.header.raw[12] == 1
 
-    def _maybe_send_keepalive(self) -> None:
+    def _maybe_send_keepalive(self, timeout: float) -> None:
         interval = self.config.live_keepalive_interval
         now = time.monotonic()
         if (
@@ -308,7 +312,12 @@ class LanTcpSession:
             key=self._key,
             encrypt=True,
         )
-        self._client.transport.send_all(packet)
+        self._client.transport.set_timeout(timeout)
+        try:
+            self._client.transport.send_all(packet)
+        except TimeoutError as exc:
+            # sendall may have sent a partial command. Never retry it in place.
+            raise LanTcpTransportError("LAN TCP keepalive timed out") from exc
         self._last_keepalive = now
 
     def close(self) -> None:

@@ -786,11 +786,15 @@ class CameraRtspStream:
                     if recovering and self._media_ready:
                         recovering = False
                         self._recovered_video_at = self.server.last_video_at
-                        self.server.resume_media()
-                        if self.ready:
-                            with self._lifecycle_lock:
-                                self._measurements.reconnects += 1
-                            self.status(f"LAN RTSP reconnected: {self.url}")
+                        # Publish readiness and its count together for stats/close.
+                        with self._lifecycle_lock:
+                            if self._stop_event.is_set():
+                                return
+                            self.server.resume_media()
+                            if not self.ready:
+                                continue
+                            self._measurements.reconnects += 1
+                        self.status(f"LAN RTSP reconnected: {self.url}")
         finally:
             with self._lifecycle_lock:
                 self._packet_stream = None
