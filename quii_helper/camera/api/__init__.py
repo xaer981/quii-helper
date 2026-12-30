@@ -194,6 +194,7 @@ from quii_helper.camera.outputs.paths import (
     session_output_path,
     write_snapshot,
 )
+from quii_helper.camera.outputs.probe import CameraProbeResult
 from quii_helper.camera.outputs.results import (
     CameraCaptureError,
     CameraCaptureResult,
@@ -204,6 +205,7 @@ from quii_helper.camera.runtime.live import (
     capture_jpeg,
     validate_square_pixels,
 )
+from quii_helper.camera.runtime.probe import measure_lan_preview
 from quii_helper.camera.settings.init_state import camera_config_kwargs
 from quii_helper.camera.settings.options import (
     resolve_camera_config,
@@ -272,6 +274,7 @@ __all__ = [
     "Camera",
     "CameraCaptureError",
     "CameraCaptureResult",
+    "CameraProbeResult",
     "CameraDoorOpenResult",
     "CameraConnector",
     "CameraDeviceAllInfo",
@@ -522,6 +525,29 @@ class Camera:
         self.connector = CameraConnector(self.config)
         self._runtime_credentials: RuntimeCredentials | None = None
         self._device_info: CameraDeviceInfo | None = None
+
+    def probe(self, *, seconds: int = 10) -> CameraProbeResult:
+        """Measure one new LAN preview and close it before returning.
+
+        This blocks and can occupy the panel. Stop other viewers first and
+        avoid active calls. It does not reuse an RTSP session, retry, log in
+        to the cloud, play or save media, or start talk.
+
+        Args:
+            seconds: Whole seconds to observe after sending play (1 to 60).
+                Connection and setup time is extra.
+
+        Returns:
+            A redacted report. Status "ok" means a complete video frame
+            arrived, not that it was decodable. "no_video" still includes
+            any audio measurements. Check audio.status separately.
+
+        Raises:
+            ValueError: Invalid observation duration.
+            ConfigurationError: Cloud mode or invalid LAN settings.
+            QuiiConnectionError: Connection, setup or transport failure.
+        """
+        return measure_lan_preview(self.config, seconds)
 
     def capture(
         self,

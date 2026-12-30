@@ -181,6 +181,10 @@ Add `--json` for a redacted report. Never share the credentials file.
 quii-helper probe --credentials data/stream_credentials.json
 ```
 
+In Python, [`report = camera.probe()`](https://github.com/xaer981/quii-helper/blob/main/docs/api.md#lan-stream-probe)
+returns the same measurements. Run it **before** starting RTSP: it opens
+its own preview.
+
 <details>
 <summary><strong>Use the Python API instead</strong></summary>
 

@@ -10,6 +10,7 @@ includes the methods below except those marked
 
 **Jump to:** [Configure a camera](#library-configuration) |
 [Load a saved key](#stream-key-bootstrap-and-persistence) |
+[Probe](#lan-stream-probe) |
 [RTSP](#rtsp-streaming) | [Audio and talk](audio.md) |
 [Archive](archive-api.md) | [All topics](#contents)
 
@@ -21,7 +22,7 @@ no cloud/P2P/relay fallback. Cloud metadata/history methods reject this mode
 before I/O. Local CGI methods remain available without a stream key; door
 `password_mode="auto"` cannot perform a cloud capability lookup in this mode.
 
-LAN `capture()`, `snapshot()`, `snapshot_bytes()`, `save_video()`, `record()`, `serve_rtsp()` and
+LAN `probe()`, `capture()`, `snapshot()`, `snapshot_bytes()`, `save_video()`, `record()`, `serve_rtsp()` and
 `listen_audio()` use the direct TCP session and shared CFrame components.
 Experimental `talk()` opens a separate active LAN TCP talk connection; it is
 never started by preview, recording or RTSP. Experimental `converse()` adds
@@ -50,6 +51,7 @@ file, changes `.env`, or renews expired credentials.
 - [Result models](#result-models): missing values, native units and raw data.
 - [Connection modes](#connection-modes), including direct LAN playback.
 - [Stream-key bootstrap and persistence](#stream-key-bootstrap-and-persistence).
+- [Measure a LAN stream](#lan-stream-probe) without playing or saving media.
 - [Standalone capture](#capture-methods), [RTSP](#rtsp-streaming) and [logging](#logging).
 - Capture from an active preview: [JPEG snapshots](#snapshots-during-rtsp) or [MP4 with optional history](#recording-during-rtsp).
 - [Receive-only audio](audio.md#receive-only-audio-experimental); no talkback or playback.
@@ -217,6 +219,47 @@ for JPEG/MP4 destinations: an explicit target can be overwritten. An existing
 raw `.h264` sibling is never reused as scratch space. On render failure, use
 the reported raw path rather than guessing it from the requested name.
 Normal JPEG and MP4 captures do not retain diagnostic JSONL files.
+
+## LAN Stream Probe
+
+| Method | Returns | Purpose |
+| --- | --- | --- |
+| `probe(seconds=10)` | `CameraProbeResult` | Measure video and audio on one new LAN preview, then close it. |
+
+**Stop other viewers first and avoid active calls.** This blocking check
+can occupy the panel. It does not sample an existing RTSP session.
+Use your [saved credentials](#stream-key-bootstrap-and-persistence) and
+the camera's IP in `CAMERA_DEVICE_HOST`. No cloud login, retry, recording,
+FFmpeg, audio playback or microphone is involved.
+
+```python
+from quii_helper import Camera, CameraStreamCredentials, load_config
+
+saved = CameraStreamCredentials.load("data/stream_credentials.json")
+camera = Camera(config=saved.lan_config(load_config()))
+report = camera.probe(seconds=10)
+
+if report.status == "ok":
+    print(report.video.width, report.video.height, report.video.stream_fps)
+else:
+    print("No complete video frames arrived.")
+print(report.audio.status, report.audio.codec, report.audio.format_changed)
+```
+
+- `seconds` is keyword-only: an integer from 1 to 60 after sending play.
+  Connection and setup take extra time. An invalid duration raises
+  `ValueError`; cloud mode or invalid LAN settings raise `ConfigurationError`.
+  Connection failures raise `QuiiConnectionError`, not a partial report.
+- `ok` means at least one video frame arrived, not that it was decodable.
+  `no_video` is a completed window: check `report.audio` independently.
+  Audio status `not_observed` does not prove that the camera lacks audio.
+- `report.video` (`CameraProbeVideo`) and `report.audio` (`CameraProbeAudio`)
+  are immutable. Use `measured_fps` for the whole window and `stream_fps`
+  for the rate between first and last video arrivals (`None` if unavailable).
+  See [all metrics, aspect ratios and gaps](setup.md#lan-stream-probe).
+
+`dataclasses.asdict(report)` matches the completed `quii-helper probe --json`
+report (schema 1). It excludes addresses, credentials and media.
 
 ## Capture Methods
 

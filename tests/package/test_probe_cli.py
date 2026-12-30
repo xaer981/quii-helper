@@ -2,13 +2,14 @@
 
 import json
 import os
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-from quii_helper import cli
-from quii_helper.cli import probe
+from quii_helper import Camera, cli, load_config
+from quii_helper.camera.runtime import probe
 from tests.camera.test_lan_media import local_camera
 from tests.media.audio.test_frames import audio_cpacket
 from tests.media.frames.test_parsing import _cpacket
@@ -65,6 +66,32 @@ def camera(monkeypatch, *packets):
 
     sock.recv = recv
     return connect, sock
+
+
+@pytest.mark.parametrize("with_video", [False, True])
+def test_python_report_matches_cli_json(monkeypatch, capsys, with_video):
+    payload = audio_cpacket(b"private-sound", channels=0)
+    if with_video:
+        payload += _cpacket(ANAMORPHIC, height=1080)
+    packets = [command(), media(payload), TimeoutError(), media(payload)]
+    connect, sock = camera(monkeypatch, *packets)
+    report = Camera(config=load_config(load_env_file=False)).probe()
+    connect.assert_called_once()
+    assert sock.closed and len(sock.sent) == 2
+    assert capsys.readouterr() == ("", "")
+    assert report.seconds == 10
+    assert report.status == ("ok" if with_video else "no_video")
+    assert report.video.stream_fps == (1.0 if with_video else None)
+    assert report.audio.frames == 2
+    assert report.audio.effective_channels == 1
+    assert not list(Path.cwd().iterdir())
+
+    camera(monkeypatch, *packets)
+    assert cli.main(["probe", "--json"]) == (0 if with_video else 1)
+    output = capsys.readouterr().out
+    assert asdict(report) == json.loads(output)
+    for secret in (HOST, KEY, AUTH, "private-", str(Path.cwd())):
+        assert secret not in output and secret not in repr(report)
 
 
 def test_single_preview_redacted_json_with_compound_and_split_packets(
@@ -334,9 +361,9 @@ def test_video_rates_use_unrounded_arrival_intervals(
     video = probe._Video()
     for i in range(frames):
         video.received(first + (last - first) * i / (frames - 1))
-    video.finish(10)
-    assert video.measured_fps == measured
-    assert video.stream_fps == stream
+    result = video.result(10)
+    assert result.measured_fps == measured
+    assert result.stream_fps == stream
 
 
 def test_single_batch_has_no_measurable_stream_rate(monkeypatch, capsys):
